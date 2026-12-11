@@ -130,7 +130,7 @@
           <div class="value" id="statStatus" style="font-size:20px;">—</div>
         </div>
         <div class="stat-card">
-          <div class="label">Próximo vencimiento</div>
+          <div class="label">Próximo pago</div>
           <div class="value" id="statDueDate" style="font-size:20px;">—</div>
         </div>
       </div>
@@ -151,7 +151,7 @@
         <h2>Nuestros sistemas</h2>
         <p style="color:var(--ink-soft);margin:10px 0 18px;">Acceso provisional mientras terminamos las pruebas en nuestro sistema.</p>
         <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
-          <a class="btn btn-primary" href="https://genesis-traza.com" target="_blank" rel="noopener">Ir a Trazabilidad</a>
+          <a class="btn btn-primary" id="trazabilidadViejaLink" href="https://genesis-traza.com" target="_blank" rel="noopener">Ir a Trazabilidad</a>
           <a class="btn btn-primary" id="facturacionLink" href="#" target="_blank" rel="noopener" style="display:none;">Ir a Facturación</a>
         </div>
       </div>
@@ -465,7 +465,11 @@
       // Trazabilidad es un enlace fijo (no depende de la asociacion): antes de iniciar sesion esta el
       // mismo link en el desplegable de "Iniciar sesion" de index.html, pero desaparecia despues de
       // entrar al dashboard. Facturacion solo se muestra si la asociacion ya tiene su link configurado.
-      document.getElementById('sistemasPanel').style.display = 'block';
+      // Las asociaciones que ya pasaron al sistema nuevo no ven el acceso al sistema viejo; si tampoco
+      // tienen facturacion, el panel queda vacio y no se muestra.
+      var ocultaVieja = meData.association.oculta_trazabilidad_vieja === true;
+      document.getElementById('trazabilidadViejaLink').style.display = ocultaVieja ? 'none' : '';
+      if(!ocultaVieja || meData.association.facturacion_url) document.getElementById('sistemasPanel').style.display = 'block';
       if(meData.association.facturacion_url){
         var facturacionLink = document.getElementById('facturacionLink');
         facturacionLink.style.display = 'inline-block';
@@ -476,12 +480,13 @@
         if(!(window.gtYo && window.gtYo.esTrabajador)) fact.style.display = '';
       }
 
-      var sub = meData.subscriptions && meData.subscriptions[0];
+      var sub = gtSuscripcionActual(meData.subscriptions);
+      window.gtSubActual = sub;
 
       if(sub){
         document.getElementById('statPlan').textContent = sub.plan_name;
         document.getElementById('statStatus').innerHTML = statusBadge(sub.status);
-        document.getElementById('statDueDate').textContent = gtFormatDate(sub.next_due_date);
+        document.getElementById('statDueDate').textContent = gtTextoProximoPago(sub);
 
         var isActive = sub.status === 'activa' && sub.next_due_date;
         var renewBtn = document.getElementById('renewBtn');
@@ -682,6 +687,65 @@
 
   var gtAllPlans = [];
   var gtPlanPickerCycle = 'mensual';
+  var GT_MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+  // La suscripcion que cuenta: la activa; si no hay, la ultima que no sea un intento de pago a medias
+  // (un clic en "Seleccionar" deja una suscripcion 'pendiente' que no debe tapar el plan real).
+  function gtSuscripcionActual(subs){
+    subs = subs || [];
+    return subs.find(function(s){ return s.status === 'activa'; }) ||
+      subs.find(function(s){ return s.status !== 'pendiente' && s.status !== 'cancelada'; }) ||
+      subs[0] || null;
+  }
+
+  // En planes con dia fijo next_due_date es el dia de corte (N+1): se muestra la ventana "del 1 al N".
+  function gtTextoProximoPago(sub){
+    if(!sub || !sub.next_due_date) return '—';
+    var f = /^(\d{4})-(\d{2})/.exec(String(sub.next_due_date));
+    if(sub.dia_limite_pago && f){
+      return 'Del 1 al ' + sub.dia_limite_pago + ' de ' + GT_MESES[Number(f[2]) - 1] + ' de ' + f[1];
+    }
+    return gtFormatDate(sub.next_due_date);
+  }
+
+  // Con un plan ya contratado (activo o vencido), "Ver planes" muestra solo ese plan, el
+  // recordatorio de pago y el boton para pagar el mes; no el catalogo completo.
+  function renderPlanActual(sub){
+    var grid = document.getElementById('planPickerGrid');
+    document.getElementById('cycleMensualBtn').parentNode.style.display = 'none';
+    grid.style.gridTemplateColumns = 'minmax(0, 560px)';
+    grid.innerHTML = '';
+    var amount = sub.billing_cycle === 'anual' ? Number(sub.price_annual) * 12 : Number(sub.price_monthly);
+    var div = document.createElement('div');
+    div.className = 'plan';
+    div.innerHTML =
+      '<h3></h3>' +
+      '<div class="price"><span class="amount"></span><small></small></div>' +
+      '<p class="desc"></p><ul class="feat" style="margin:6px 0 0 18px;font-size:13px;color:var(--ink-soft);"></ul>' +
+      '<div class="estado" style="margin-top:12px;"></div>' +
+      '<p class="recordatorio" style="font-size:13px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF4E5;color:#7A4A00;"></p>' +
+      '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;">Renovar pago</button>';
+    div.querySelector('h3').textContent = sub.plan_name;
+    div.querySelector('.amount').textContent = gtFormatCOP(amount);
+    div.querySelector('small').textContent = sub.billing_cycle === 'anual' ? '/año' : '/mes';
+    div.querySelector('.desc').textContent = sub.plan_description || '';
+    (Array.isArray(sub.plan_features) ? sub.plan_features : []).forEach(function(t){
+      var li = document.createElement('li'); li.textContent = t; div.querySelector('.feat').appendChild(li);
+    });
+    div.querySelector('.estado').innerHTML = 'Estado: ' + statusBadge(sub.status);
+    var rec = div.querySelector('.recordatorio');
+    if(sub.dia_limite_pago){
+      rec.textContent = (sub.status === 'activa' ? 'Tu próximo pago: ' + gtTextoProximoPago(sub) + '. ' : 'Tu plan está ' + sub.status + '. Paga para volver a activarlo. ') +
+        'El pago se hace del 1 al ' + sub.dia_limite_pago + ' de cada mes; si no se recibe, el día ' + (sub.dia_limite_pago + 1) + ' el servicio se desactiva.';
+    } else {
+      rec.textContent = sub.status === 'activa' ? 'Tu plan está activo hasta el ' + gtFormatDate(sub.next_due_date) + '.' : 'Tu plan está ' + sub.status + '. Paga para volver a activarlo.';
+    }
+    div.querySelector('button').addEventListener('click', function(){
+      window.gtPendingSubscription = { id: sub.id, amount: amount };
+      pagarSuscripcion(div.querySelector('button'), document.getElementById('planPickerMsg'));
+    });
+    grid.appendChild(div);
+  }
 
   // "Ver planes" y "Cambiar de plan" abren la pestaña Planes dentro del panel.
   function openPlanPicker(){ showTab('planes'); }
@@ -706,6 +770,10 @@
   function renderPlanPicker(){
     var grid = document.getElementById('planPickerGrid');
     if(!grid) return;
+    var actual = window.gtSubActual;
+    if(actual && (actual.status === 'activa' || actual.status === 'vencida')){ renderPlanActual(actual); return; }
+    document.getElementById('cycleMensualBtn').parentNode.style.display = '';
+    grid.style.gridTemplateColumns = '';
     grid.innerHTML = '';
     gtAllPlans.forEach(function(plan){
       var monthlyEquivalent = gtPlanPickerCycle === 'anual' ? plan.price_annual : plan.price_monthly;
@@ -768,9 +836,13 @@
   }
 
   function renewSubscription(){
+    pagarSuscripcion(document.getElementById('renewBtn'), document.getElementById('renewError'));
+  }
+
+  // Abre el pago (Wompi) de la suscripcion en window.gtPendingSubscription. El monto lo recalcula
+  // el servidor con el plan real; el que va aqui no se usa para cobrar.
+  function pagarSuscripcion(btn, errorEl){
     if(!window.gtPendingSubscription) return;
-    var btn = document.getElementById('renewBtn');
-    var errorEl = document.getElementById('renewError');
     errorEl.style.display = 'none';
     btn.disabled = true;
     gtApiFetch('/payments/create', {
@@ -798,6 +870,7 @@
       });
     }).catch(function(err){
       btn.disabled = false;
+      errorEl.style.color = '#C0392B';
       errorEl.textContent = err.message;
       errorEl.style.display = 'block';
     });

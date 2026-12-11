@@ -25,8 +25,13 @@ function resolvePeriodFilter(period, value) {
     return { whereExtra: "AND to_char(fecha,'YYYY-MM') = $2", params: [value], groupExpr: "to_char(fecha, 'YYYY-MM-DD')", groupBy: 'day' };
   }
   if (period === 'week' && value) {
-    const [year, week] = value.split('-');
-    return { whereExtra: 'AND to_char(fecha,\'YYYY\') = $2 AND semana = $3', params: [year, Number(week)], groupExpr: "to_char(fecha, 'YYYY-MM-DD')", groupBy: 'day' };
+    // "semana" es la semana DENTRO del mes (1 a 6), asi que la semana se identifica con año-mes-semana.
+    // Se sigue aceptando el formato viejo año-semana por si algun enlace guardado lo usa.
+    const p = value.split('-');
+    if (p.length === 3) {
+      return { whereExtra: "AND to_char(fecha,'YYYY-MM') = $2 AND semana = $3", params: [p[0] + '-' + p[1], Number(p[2])], groupExpr: "to_char(fecha, 'YYYY-MM-DD')", groupBy: 'day' };
+    }
+    return { whereExtra: 'AND to_char(fecha,\'YYYY\') = $2 AND semana = $3', params: [p[0], Number(p[1])], groupExpr: "to_char(fecha, 'YYYY-MM-DD')", groupBy: 'day' };
   }
   return { whereExtra: '', params: [], groupExpr: "to_char(date_trunc('month', fecha), 'YYYY-MM')", groupBy: 'month' };
 }
@@ -98,7 +103,7 @@ async function getMassBalancePeriods(associationId) {
     [associationId]
   );
   const weeks = await pool.query(
-    `SELECT to_char(fecha,'YYYY') AS year, semana, MIN(fecha) AS inicio, MAX(fecha) AS fin
+    `SELECT to_char(fecha,'YYYY-MM') AS month, semana, MIN(fecha) AS inicio, MAX(fecha) AS fin
      FROM ${FUENTE} WHERE semana IS NOT NULL
      GROUP BY 1, 2 ORDER BY 1 DESC, 2 DESC`,
     [associationId]
@@ -107,8 +112,9 @@ async function getMassBalancePeriods(associationId) {
     years: years.rows.map((r) => r.year),
     months: months.rows.map((r) => r.month),
     weeks: weeks.rows.map((r) => ({
-      value: r.year + '-' + String(r.semana).padStart(2, '0'),
-      year: r.year,
+      value: r.month + '-' + String(r.semana).padStart(2, '0'),
+      year: r.month.slice(0, 4),
+      month: r.month,
       semana: r.semana,
       inicio: r.inicio,
       fin: r.fin

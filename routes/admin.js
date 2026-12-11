@@ -499,16 +499,34 @@ router.post('/associations/:id/register-payment', puede('pagos'), asyncRoute(asy
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Fecha de corte del plan activo (antes de cancelarlo), para no perder dias si paga adelantado.
+    const corteActual = (await client.query(
+      `SELECT next_due_date FROM subscriptions WHERE association_id = $1 AND status = 'activa' LIMIT 1`,
+      [req.params.id]
+    )).rows[0];
     await client.query(
       `UPDATE subscriptions SET status='cancelada' WHERE association_id = $1 AND status='activa'`,
       [req.params.id]
     );
-    const interval = cycle === 'anual' ? '365 days' : '30 days';
-    const subResult = await client.query(
-      `INSERT INTO subscriptions (association_id, plan_id, status, billing_cycle, next_due_date)
-       VALUES ($1,$2,'activa',$3, $4::date + $5::interval) RETURNING id`,
-      [req.params.id, planId, cycle, paidAt, interval]
-    );
+    let subResult;
+    if (plan.dia_limite_pago && cycle === 'mensual') {
+      // Plan con dia fijo (paga del 1 al N): cubre el mes siguiente al periodo pagado; el corte
+      // queda el dia N+1 de ese mes.
+      subResult = await client.query(
+        `INSERT INTO subscriptions (association_id, plan_id, status, billing_cycle, next_due_date)
+         VALUES ($1,$2,'activa',$3,
+           (date_trunc('month', GREATEST($4::date, COALESCE($6::date, $4::date))) + INTERVAL '1 month')::date + $5::int)
+         RETURNING id`,
+        [req.params.id, planId, cycle, paidAt, plan.dia_limite_pago, corteActual ? corteActual.next_due_date : null]
+      );
+    } else {
+      const interval = cycle === 'anual' ? '365 days' : '30 days';
+      subResult = await client.query(
+        `INSERT INTO subscriptions (association_id, plan_id, status, billing_cycle, next_due_date)
+         VALUES ($1,$2,'activa',$3, $4::date + $5::interval) RETURNING id`,
+        [req.params.id, planId, cycle, paidAt, interval]
+      );
+    }
     const subscriptionId = subResult.rows[0].id;
     await client.query(
       `INSERT INTO payments (subscription_id, amount, status, payment_method, paid_at)

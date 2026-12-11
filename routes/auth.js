@@ -329,7 +329,8 @@ router.get('/me', requireAuth, asyncRoute(async (req, res) => {
 
     const subsResult = await pool.query(
       `SELECT s.id, s.status, s.billing_cycle, s.next_due_date, s.created_at,
-              p.id AS plan_id, p.name AS plan_name, p.category, p.price_monthly, p.price_annual
+              p.id AS plan_id, p.name AS plan_name, p.category, p.price_monthly, p.price_annual, p.dia_limite_pago,
+              p.description AS plan_description, p.features AS plan_features
        FROM subscriptions s JOIN plans p ON p.id = s.plan_id
        WHERE s.association_id = $1 ORDER BY s.created_at DESC`,
       [user.association_id]
@@ -341,7 +342,10 @@ router.get('/me', requireAuth, asyncRoute(async (req, res) => {
        FROM payments pay
        JOIN subscriptions s ON s.id = pay.subscription_id
        JOIN plans p ON p.id = s.plan_id
-       WHERE s.association_id = $1 ORDER BY pay.created_at DESC LIMIT 50`,
+       WHERE s.association_id = $1
+         -- Un intento de pago que se abrio y no se termino queda 'pendiente': no es un pago, no se muestra.
+         AND pay.status <> 'pendiente'
+       ORDER BY pay.created_at DESC LIMIT 50`,
       [user.association_id]
     );
     payments = paymentsResult.rows;

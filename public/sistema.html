@@ -1703,12 +1703,11 @@
     $('vlVer').onclick = pedirCarga;
     $('vlCsv').onclick = function(){
       var sui = VAL_COLS.filter(function(c){ return !c.ctl; });
-      // Igual al archivo del sistema original (SheetJS + MySQL FORMAT): BOM UTF-8, ";" entre columnas,
-      // salto de linea \n sin linea final, miles con "." y decimales con "," (FORMAT(x,4) -> 1.234,5678),
-      // y comillas solo si el valor trae ; o comillas. Siempre con lo guardado (todas las filas, sin filtros).
-      var dec = function(v, n){ var p = Number(v).toFixed(n).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1]; };
-      var cel = function(c, x){ var v = valorVal(c, x); v = c.dec ? dec(v, c.dec) : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-      var txt = [sui.map(function(c){ return c.t; }).join(';')].concat(filas.map(function(f){ return sui.map(function(c){ return cel(c, f.orig); }).join(';'); })).join('\n');
+      // CSV para el validador: BOM UTF-8, "," entre columnas, punto decimal sin separador de miles
+      // (1234.5678), salto de linea \n sin linea final y comillas solo si el valor trae coma o comillas.
+      // Siempre con lo guardado (todas las filas, sin filtros).
+      var cel = function(c, x){ var v = valorVal(c, x); v = c.dec ? Number(v || 0).toFixed(c.dec) : String(v); return /[,"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var txt = [sui.map(function(c){ return c.t; }).join(',')].concat(filas.map(function(f){ return sui.map(function(c){ return cel(c, f.orig); }).join(','); })).join('\n');
       descargar('﻿' + txt, 'formulario_de_masas_' + $('vlDesde').value + '_a_' + $('vlHasta').value + '.csv');
     };
     cargar();

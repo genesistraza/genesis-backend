@@ -199,8 +199,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS subscriptions_one_active_per_association_idx O
 -- desactivadas de una migración anterior que no tenía esta restricción.
 CREATE UNIQUE INDEX IF NOT EXISTS plans_category_name_active_idx ON plans (category, name) WHERE active;
 
--- Semilla inicial de planes (coinciden con la landing)
-INSERT INTO plans (category, name, price_monthly, price_annual, description, features, is_featured) VALUES
+-- Semilla inicial de planes: solo si la tabla está vacía (base nueva). Si no, los planes los
+-- maneja el pro desde el panel, y una migración no debe revivir los que él ocultó.
+INSERT INTO plans (category, name, price_monthly, price_annual, description, features, is_featured)
+SELECT v.category, v.name, v.price_monthly, v.price_annual, v.description, v.features::jsonb, v.is_featured FROM (VALUES
 ('trazabilidad','Hasta 20 recicladores',150000,125000,'Para asociaciones pequeñas que necesitan estar al día con el SUI.','["Cargue al SUI","Balance de masas y caracterización","1 usuario administrador","Soporte por correo"]',false),
 ('trazabilidad','21 a 60 recicladores',280000,235000,'Cumplimiento normativo integral para asociaciones en crecimiento.','["SUI, Contraloría y Superservicios","Balance de masas, caracterización y vehículos","Hasta 5 usuarios","Acompañamiento mensual"]',true),
 ('trazabilidad','Más de 60 recicladores',400000,335000,'Para asociaciones grandes con operación de alto volumen.','["Todo lo de 21 a 60 recicladores","Usuarios ilimitados","Asesor dedicado"]',false),
@@ -210,6 +212,8 @@ INSERT INTO plans (category, name, price_monthly, price_annual, description, fea
 ('combo','Combo Inicial',160000,135000,'Trazabilidad hasta 20 recicladores + facturación Básico.','["Todo Trazabilidad Hasta 20","80 documentos/mes"]',false),
 ('combo','Combo Crecimiento',295000,248000,'Trazabilidad 21-60 recicladores + facturación Profesional.','["Todo Trazabilidad 21-60","300 documentos/mes"]',true),
 ('combo','Combo Total',440000,370000,'Trazabilidad +60 recicladores + facturación ilimitada.','["Todo Trazabilidad +60","Documentos ilimitados"]',false)
+) AS v(category, name, price_monthly, price_annual, description, features, is_featured)
+WHERE NOT EXISTS (SELECT 1 FROM plans)
 ON CONFLICT (category, name) WHERE active DO NOTHING;
 
 -- =====================================================================================
@@ -1322,6 +1326,14 @@ CREATE TABLE IF NOT EXISTS gt_usuario_ecas (
 
 -- Cuantas ECAs puede crear cada asociacion en Registro (lo define el fundador o el asesor).
 ALTER TABLE associations ADD COLUMN IF NOT EXISTS max_ecas INT NOT NULL DEFAULT 1;
+
+-- Asociaciones que ya trabajan solo en el sistema nuevo: en Mi cuenta no ven el botón
+-- "Ir a Trazabilidad" (sistema viejo genesis-traza.com).
+ALTER TABLE associations ADD COLUMN IF NOT EXISTS oculta_trazabilidad_vieja BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Planes con dia fijo de pago: se paga del 1 al dia_limite_pago de cada mes y la suscripcion se
+-- desactiva el dia siguiente (next_due_date guarda ese dia de corte). NULL = vence 30 dias despues del pago.
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS dia_limite_pago INT CHECK (dia_limite_pago BETWEEN 1 AND 27);
 
 -- Descarga del balance de masas para el validador del SUI (menu Resumenes).
 WITH nuevo AS (

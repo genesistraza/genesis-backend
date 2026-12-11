@@ -148,7 +148,8 @@ router.post('/webhook', express.json(), asyncRoute(async (req, res) => {
     );
     if (status === 'aprobado') {
       const subRow = await client.query(
-        'SELECT id, association_id, billing_cycle FROM subscriptions WHERE id = $1',
+        `SELECT s.id, s.association_id, s.billing_cycle, s.next_due_date, p.dia_limite_pago
+         FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = $1`,
         [payment.subscription_id]
       );
       const sub = subRow.rows[0];
@@ -158,11 +159,22 @@ router.post('/webhook', express.json(), asyncRoute(async (req, res) => {
           `UPDATE subscriptions SET status='cancelada' WHERE association_id = $1 AND status='activa' AND id != $2`,
           [sub.association_id, sub.id]
         );
-        const interval = sub.billing_cycle === 'anual' ? '365 days' : '30 days';
-        await client.query(
-          `UPDATE subscriptions SET status='activa', next_due_date = NOW() + $2::interval WHERE id = $1`,
-          [sub.id, interval]
-        );
+        if (sub.dia_limite_pago && sub.billing_cycle !== 'anual') {
+          // Plan con dia fijo (paga del 1 al N): el pago cubre el mes siguiente al periodo que se
+          // paga, sin importar el dia en que llega. El corte queda el dia N+1 de ese mes.
+          await client.query(
+            `UPDATE subscriptions SET status='activa',
+               next_due_date = (date_trunc('month', GREATEST(COALESCE(next_due_date, NOW()::date), NOW()::date)) + INTERVAL '1 month')::date + $2::int
+             WHERE id = $1`,
+            [sub.id, sub.dia_limite_pago]
+          );
+        } else {
+          const interval = sub.billing_cycle === 'anual' ? '365 days' : '30 days';
+          await client.query(
+            `UPDATE subscriptions SET status='activa', next_due_date = NOW() + $2::interval WHERE id = $1`,
+            [sub.id, interval]
+          );
+        }
       }
     }
     await client.query('COMMIT');
