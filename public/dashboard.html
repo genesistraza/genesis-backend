@@ -20,8 +20,19 @@
   .routes-list-item:hover{background:var(--bg-soft,#f7f8fa);}
   .routes-dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto;}
   .routes-list-item .name{flex:1;}
-  .routes-list-sub{padding:5px 12px 5px 52px;font-size:12px;color:var(--ink-soft,#5b6b80);border-bottom:1px solid var(--border,#eee);cursor:pointer;}
+  .routes-list-sub,.routes-list-head{display:grid;grid-template-columns:86px 150px 110px minmax(160px,1fr) 64px 70px;gap:10px;align-items:center;padding:6px 12px 6px 40px;font-size:12px;color:var(--ink-soft,#5b6b80);border-bottom:1px solid var(--border,#eee);}
+  .routes-list-sub{cursor:pointer;}
   .routes-list-sub:hover{background:var(--bg-soft,#f7f8fa);color:var(--ink,#1a2433);}
+  .routes-list-head{position:sticky;top:0;z-index:2;background:#F1F5FB;color:#0B3D80;font-weight:600;font-size:11.5px;padding-left:12px;}
+  .routes-list-sub .ruta{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ink,#1a2433);}
+  .routes-list-sub .num{text-align:right;}
+  .routes-excel{border:1px solid #7AB72E;background:#fff;color:#3d6b10;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .routes-excel:hover{background:#f3f9ea;}
+  .gt-ruta-tag{background:transparent;border:0;padding:0;box-shadow:none;}
+  .gt-ruta-tag span{display:inline-block;background:#fff;border:2px solid;border-radius:10px;padding:0 6px;font-size:11px;font-weight:700;line-height:15px;}
+  .gt-ruta-tag:before{display:none;}
+  .gt-zoom-lejos .gt-ruta-tag{display:none;}
+  @media (max-width:760px){.routes-list-sub,.routes-list-head{grid-template-columns:70px 1fr 60px;padding-left:12px;}.routes-list-sub .c-loc,.routes-list-sub .c-bar,.routes-list-sub .c-veh,.routes-list-head .c-loc,.routes-list-head .c-bar,.routes-list-head .c-veh{display:none;}}
   .routes-list-empty{padding:14px;text-align:center;color:var(--ink-soft);font-size:13.5px;}
   /* Foto de la persona junto al logo de la asociacion */
   .user-foto{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 2px 10px rgba(10,51,105,.18);display:inline-flex;align-items:center;justify-content:center;background:#DCEFFC;color:var(--blue-deep);font-family:'Poppins',sans-serif;font-weight:700;font-size:30px;flex:none;}
@@ -196,6 +207,7 @@
         <div class="routes-toolbar">
           <label class="routes-check-all"><input type="checkbox" id="routesToggleAll" checked> Ver todos</label>
           <input type="text" id="routesSearch" class="routes-search" placeholder="Buscar por nombre, documento, placa o días…">
+          <button type="button" class="routes-excel" id="routesExcel" title="Todas las rutas, una fila por ruta">Descargar Excel</button>
         </div>
         <div id="routesList" class="routes-list"></div>
         <p id="routeNotes" style="margin-top:12px;color:var(--ink-soft);font-size:14px;"></p>
@@ -539,6 +551,8 @@
 
   var gtMap = null;
   var gtRouteLayers = []; // { label, color, layer, bounds, visible }
+  var GT_RUTA_TRAZOS = ['', '12 8', '2 8'];
+  function gtEscRuta(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var GT_ROUTE_COLORS = ['#1E6FD6', '#F2941F', '#7AB72E', '#C0392B', '#8E44AD', '#0FB5A6', '#D4A017', '#E91E8C'];
 
   // Un KMZ es un ZIP con el doc.kml adentro (así lo exportan Google My Maps y Google Earth).
@@ -580,6 +594,8 @@
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '&copy; OpenStreetMap contributors'
         }).addTo(gtMap);
+        var gtZoomEtiquetas = function(){ gtMap.getContainer().classList.toggle('gt-zoom-lejos', gtMap.getZoom() < 14); };
+        gtMap.on('zoomend', gtZoomEtiquetas); gtZoomEtiquetas();
 
         var allBounds = null;
         gtRouteLayers = [];
@@ -618,8 +634,12 @@
           var color = capa.zona ? '#5B6B82' : GT_ROUTE_COLORS[(nColor++) % GT_ROUTE_COLORS.length];
           var geojson = { type: 'FeatureCollection', features: capa.feats };
 
+          // Las rutas del mismo reciclador llevan su color; R1 continua, R2 a trazos, R3 punteada.
+          var rutasOrden = capa.feats.map(function(f){ return String((f.properties || {}).ruta || ''); })
+            .filter(function(x, i, a){ return x && a.indexOf(x) === i; }).sort();
+          var trazo = function(f){ var k = rutasOrden.indexOf(String((f.properties || {}).ruta || '')); return GT_RUTA_TRAZOS[Math.max(0, k) % GT_RUTA_TRAZOS.length]; };
           var layer = L.geoJSON(geojson, {
-            style: capa.zona ? { color: color, weight: 1.5, fillOpacity: 0.04, dashArray: '4 4' } : { color: color, weight: 4 },
+            style: capa.zona ? { color: color, weight: 1.5, fillOpacity: 0.04, dashArray: '4 4' } : function(f){ return { color: color, weight: 4, dashArray: trazo(f) || null }; },
             pointToLayer: function(feature, latlng){ return L.circleMarker(latlng, { radius: 6, color: color, fillColor: color, fillOpacity: 1 }); },
             onEachFeature: function(feature, lyr){
               var p = feature.properties || {};
@@ -639,10 +659,13 @@
                 ['Distancia recorrida', p.distancia_km_generada ? (p.distancia_km_generada + ' km') : null]
               ].filter(function(r){ return r[1]; });
               if(rows.length){
-                var html = '<strong>' + (feature.properties.name || label) + '</strong><br>' +
-                  rows.map(function(r){ return '<strong>' + r[0] + ':</strong> ' + r[1]; }).join('<br>');
+                var html = '<strong>' + gtEscRuta(feature.properties.name || label) + '</strong><br>' +
+                  rows.map(function(r){ return '<strong>' + r[0] + ':</strong> ' + gtEscRuta(r[1]); }).join('<br>');
                 lyr.bindPopup(html);
               }
+              lyr._gtTrazo = trazo(feature); lyr._gtColor = color;
+              // Etiqueta "R1"/"R2" sobre la línea (se ve al acercar el mapa).
+              if(p.ruta && !capa.zona && lyr.bindTooltip) lyr.bindTooltip('<span style="color:' + color + ';border-color:' + color + '">' + gtEscRuta(p.ruta) + '</span>', { permanent: true, direction: 'center', className: 'gt-ruta-tag', opacity: 1 });
             }
           });
 
@@ -664,7 +687,7 @@
           });
 
           layer.addTo(gtMap); // visible por defecto, se puede ocultar desde la lista de abajo
-          gtRouteLayers.push({ label: label, color: color, layer: layer, bounds: bounds, visible: true, searchText: searchParts.join(' ').toLowerCase() });
+          gtRouteLayers.push({ label: label, color: color, layer: layer, bounds: bounds, visible: true, searchText: gtNormBusqueda(searchParts.join(' ')) });
         });
 
         if(allBounds) gtMap.fitBounds(allBounds);
@@ -675,15 +698,63 @@
       });
   }
 
+  function gtNormBusqueda(t){
+    return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
+  }
+
+  // Las rutas (líneas con datos de ruta) de una capa, en orden R1, R2…
+  function gtRutasDe(entry){
+    return entry.layer.getLayers().filter(function(l){
+      var p = (l.feature && l.feature.properties) || {};
+      return p.ruta || p.frecuencia || p.dias_operacion;
+    }).sort(function(a, b){ return String(a.feature.properties.ruta || '').localeCompare(String(b.feature.properties.ruta || ''), 'es', { numeric: true }); });
+  }
+
+  // Excel con todas las rutas (una fila por ruta), sin importar el filtro de la lista.
+  function gtDescargarRutasExcel(){
+    var filas = [];
+    gtRouteLayers.forEach(function(entry){
+      gtRutasDe(entry).forEach(function(l){
+        var p = l.feature.properties || {}, n = function(v){ var x = parseFloat(String(v || '').replace(',', '.')); return isNaN(x) ? null : x; };
+        filas.push({ 'Reciclador': p.nombre || entry.label, 'N° documento': p.numero_documento || '', 'Ruta': p.ruta || '',
+          'Días de operación': p.dias_operacion || p.frecuencia || '', 'Tipo de vehículo': p.tipo_vehiculo || '', 'Placa': p.placa || '',
+          'Localidad': p.localidad || '', 'Barrios': p.barrios || '', 'Dirección inicio': p.direccion_inicio || '', 'Dirección fin': p.direccion_fin || '',
+          'Distancia objetivo (km)': n(p.distancia_km_objetivo), 'Distancia recorrida (km)': n(p.distancia_km_generada), 'Recorrido por barrio': p.recorrido_por_barrio || '' });
+      });
+    });
+    if(!filas.length){ alert('Este mapa no trae datos de rutas para descargar.'); return; }
+    var hacer = function(){
+      var ws = XLSX.utils.json_to_sheet(filas);
+      ws['!cols'] = [34, 14, 7, 30, 14, 10, 18, 44, 30, 30, 12, 12, 60].map(function(w){ return { wch: w }; });
+      ws['!autofilter'] = { ref: ws['!ref'] };
+      var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rutas');
+      XLSX.writeFile(wb, 'Rutas_' + gtTodayCO() + '.xlsx');
+    };
+    if(window.XLSX) return hacer();
+    var sc = document.createElement('script');
+    sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+    sc.onload = hacer; sc.onerror = function(){ alert('No se pudo preparar el Excel. Revisa tu conexión e intenta de nuevo.'); };
+    document.head.appendChild(sc);
+  }
+
   function renderRoutesList(filterText){
     var listEl = document.getElementById('routesList');
     if(!listEl) return;
     listEl.innerHTML = '';
-    var q = (filterText || '').toLowerCase();
+    // Cada palabra buscada debe ser el comienzo de una palabra del reciclador (nombre, documento,
+    // placa, días, localidad, barrios), sin tildes: "ana" encuentra "ANA ISABEL" pero no "La Sabana".
+    var q = gtNormBusqueda(filterText).split(' ').filter(Boolean);
     var shown = 0;
+    if(gtRouteLayers.some(function(e){ return gtRutasDe(e).length; })){
+      var head = document.createElement('div');
+      head.className = 'routes-list-head';
+      head.innerHTML = '<span>Ruta</span><span>Días</span><span class="c-loc">Localidad</span><span class="c-bar">Barrios</span><span class="num">Km</span><span class="c-veh">Vehículo</span>';
+      listEl.appendChild(head);
+    }
 
     gtRouteLayers.forEach(function(entry, idx){
-      if(q && (entry.searchText || entry.label.toLowerCase()).indexOf(q) === -1) return;
+      var txt = ' ' + (entry.searchText || gtNormBusqueda(entry.label));
+      if(q.length && !q.every(function(w){ return txt.indexOf(' ' + w) !== -1; })) return;
       shown++;
       var row = document.createElement('div');
       row.className = 'routes-list-item';
@@ -702,19 +773,27 @@
       });
       listEl.appendChild(row);
 
-      // Debajo del reciclador, una línea por ruta con sus datos; al tocarla se ve en el mapa con su ficha.
-      entry.layer.getLayers().forEach(function(lyr){
-        var p = (lyr.feature && lyr.feature.properties) || {};
-        if(!p.ruta && !p.frecuencia && !p.dias_operacion) return;
+      // Debajo del reciclador, una fila por ruta: muestra de la línea (color y trazo del mapa) y sus datos.
+      // Al tocarla se acerca el mapa a esa ruta y abre su ficha.
+      gtRutasDe(entry).forEach(function(lyr){
+        var p = lyr.feature.properties || {};
         var km = p.distancia_km_generada || p.distancia_km_objetivo;
-        var partes = [p.ruta || p.name, p.dias_operacion || p.frecuencia, p.localidad, p.barrios, km ? String(km).replace('.', ',') + ' km' : null, p.tipo_vehiculo]
-          .filter(function(x){ return x; });
         var sub = document.createElement('div');
         sub.className = 'routes-list-sub';
-        sub.textContent = partes.join(' · ');
+        sub.innerHTML = '<span class="ruta"><svg width="26" height="8"><line x1="1" y1="4" x2="25" y2="4" stroke="' + entry.color + '" stroke-width="4"' +
+          (lyr._gtTrazo ? ' stroke-dasharray="' + lyr._gtTrazo.split(' ').map(function(n){ return Math.max(2, Math.round(n / 2)); }).join(' ') + '"' : '') + '/></svg><span></span></span>' +
+          '<span></span><span class="c-loc"></span><span class="c-bar"></span><span class="num"></span><span class="c-veh"></span>';
+        var c = sub.children;
+        c[0].lastChild.textContent = p.ruta || p.name || '';
+        c[1].textContent = p.dias_operacion || p.frecuencia || '';
+        c[2].textContent = p.localidad || '';
+        c[3].textContent = p.barrios || '';
+        c[4].textContent = km ? String(km).replace('.', ',') + ' km' : '';
+        c[5].textContent = p.tipo_vehiculo || '';
+        sub.title = [p.direccion_inicio ? 'Inicio: ' + p.direccion_inicio : '', p.direccion_fin ? 'Fin: ' + p.direccion_fin : ''].filter(Boolean).join('  ·  ');
         sub.addEventListener('click', function(e){
           e.stopPropagation();
-          if(!entry.visible) setRouteVisibility(idx, true), (checkbox.checked = true);
+          if(!entry.visible){ setRouteVisibility(idx, true); checkbox.checked = true; }
           if(lyr.getBounds) gtMap.fitBounds(lyr.getBounds(), { maxZoom: 17 });
           if(lyr.openPopup) lyr.openPopup();
         });
@@ -756,6 +835,8 @@
       renderRoutesList(document.getElementById('routesSearch').value);
     });
   }
+  var gtRoutesExcelEl = document.getElementById('routesExcel');
+  if(gtRoutesExcelEl) gtRoutesExcelEl.addEventListener('click', gtDescargarRutasExcel);
   var gtRoutesSearchEl = document.getElementById('routesSearch');
   if(gtRoutesSearchEl){
     gtRoutesSearchEl.addEventListener('input', function(){ renderRoutesList(gtRoutesSearchEl.value); });
