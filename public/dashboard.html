@@ -537,11 +537,12 @@
         document.getElementById('renewalPanel').style.display = isActive ? 'none' : 'block';
         document.getElementById('renewalPanel').classList.toggle('lock-panel', !isActive);
         document.getElementById('renewalTitulo').textContent = isActive ? 'Tu plan' : '🔒 Tu plan está ' + (sub.status === 'vencida' ? 'vencido' : sub.status);
+        document.getElementById('changePlanBtn').style.display = isActive ? '' : 'none';
 
         if(!isActive){
           var amount = sub.billing_cycle === 'anual' ? sub.price_annual * 12 : sub.price_monthly;
           document.getElementById('renewalMsg').textContent =
-            'Tu plan "' + sub.plan_name + '" está ' + sub.status + (sub.next_due_date ? ' desde el ' + gtFormatDate(sub.next_due_date) : '') + '. Mientras no pagues, el sistema queda bloqueado: solo puedes ver tu cuenta y pagar. Valor: ' + gtFormatCOP(amount) + ' (' + sub.billing_cycle + ').';
+            'Tu plan "' + sub.plan_name + '" está ' + ({ vencida: 'vencido', cancelada: 'cancelado', pendiente: 'pendiente de pago' }[sub.status] || sub.status) + (sub.status === 'vencida' && sub.next_due_date ? ' desde el ' + gtFormatDate(sub.next_due_date) : '') + '. Mientras no pagues, el sistema queda bloqueado: solo puedes ver tu cuenta y pagar. Valor: ' + gtFormatCOP(amount) + ' (' + sub.billing_cycle + ').';
           window.gtPendingSubscription = { id: sub.id, amount: amount };
           renewBtn.style.display = 'inline-block';
         } else {
