@@ -1506,3 +1506,7 @@ CREATE TABLE IF NOT EXISTS ss_documentos (
 ALTER TABLE ss_enlaces ALTER COLUMN expira TYPE TIMESTAMP USING expira::timestamp;
 ALTER TABLE ss_enlaces ADD COLUMN IF NOT EXISTS usado_en TIMESTAMP;
 ALTER TABLE ss_enlaces ADD COLUMN IF NOT EXISTS pedido_nuevo_en TIMESTAMP;
+-- Materiales propios de una asociacion (clasificacion dentro de un material del SUI, p. ej. "PET cristal"
+-- dentro de 303 PET). NULL = material global del SUI. Al SUI se reporta cod_tipo_material_padre.
+ALTER TABLE tz_tipos_material ADD COLUMN IF NOT EXISTS id_centro INT REFERENCES tz_centros(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS tz_tipos_material_centro_idx ON tz_tipos_material (id_centro);

@@ -905,8 +905,11 @@ async function validateBalanceDia(body) {
   if (new Set(validIds).size !== validIds.length) errors.push('Hay un material repetido en la lista.');
   const names = new Map();
   if (validIds.length) {
-    const r = await pool.query('SELECT id, desc_tipo_material FROM tz_tipos_material WHERE id = ANY($1::int[])', [validIds]);
+    const r = await pool.query('SELECT id, desc_tipo_material, id_centro FROM tz_tipos_material WHERE id = ANY($1::int[])', [validIds]);
     r.rows.forEach((x) => names.set(x.id, x.desc_tipo_material));
+    // Un material propio de otra asociacion no se puede usar aqui.
+    if (r.rows.some((x) => x.id_centro !== null && x.id_centro !== idCentro)) errors.push('Hay un material que pertenece a otra asociación.');
+    if (r.rows.length !== validIds.length) errors.push('Hay un material que no existe.');
   }
 
   const filas = [];

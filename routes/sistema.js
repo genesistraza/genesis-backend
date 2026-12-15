@@ -150,6 +150,9 @@ router.use(guard(async (req, res, next) => {
     const e = (await pool.query('SELECT id_bodega FROM gt_usuario_ecas WHERE user_id = $1', [u.id])).rows.map((x) => x.id_bodega);
     if (e.length) ecas = e;
   }
+  // "Dashboard" de Registro se quitó (ya está en el Panel de control). La lista de cargues del balance
+  // de masas es solo para el fundador y los administradores (el cargue masivo del balance tambien).
+  claves = claves.filter((c) => c !== 'dashboard' && (todas || c !== 'cargues_balance_masas'));
   req.sis = { usuario: u, esAdm, todas, centros, idsCentros: centros.map((c) => c.id), claves: new Set(claves), acciones, ecas };
   next();
 }));
@@ -243,7 +246,7 @@ function centroDestino(req, valor) {
 // fijos del destino del rechazo y el enlace del dashboard (tareas del administrador).
 const SOLO_ADMIN = new Set(['id_tipo_destino', 'numero_sitio_destino', 'link_dashboard']);
 // Nombres que se ven en Registro (los de Pruebas quedan igual).
-const ETIQUETAS_REGISTRO = { balance_masas: { id_centro: 'Asociación', id_bodega: 'ECA (NUECA)' }, bodegas: { id_centro: 'Asociación', cod_bodega: 'Número ECA (NUECA)', desc_bodega: 'Nombre de la ECA', desc_ubicacion: 'Barrio / ubicación' } };
+const ETIQUETAS_REGISTRO = { usuarios: { id_numacro: 'Numacro' }, aprovechamiento: { id_numacro: 'Numacro' }, balance_masas: { id_centro: 'Asociación', id_bodega: 'ECA (NUECA)' }, bodegas: { id_centro: 'Asociación', cod_bodega: 'Número ECA (NUECA)', desc_bodega: 'Nombre de la ECA', desc_ubicacion: 'Barrio / ubicación' } };
 function camposVisibles(req, key, entity) {
   const et = ETIQUETAS_REGISTRO[key] || {};
   return entity.fields.map((f) => (et[f.name] ? Object.assign({}, f, { label: et[f.name] }) : f)).filter((f) => campoOriginal(key, f.name) && (req.sis.todas || f.name !== 'id_centro') && (req.sis.todas || key !== 'centros' || !SOLO_ADMIN.has(f.name)));
@@ -276,7 +279,7 @@ router.get('/opciones/:entidad', guard(async (req, res) => {
   if (!entity) return res.status(404).json({ error: 'Entidad no encontrada.' });
   const labelField = req.query.labelField;
   if (!(labelField === 'id' || entity.fields.some((f) => f.name === labelField))) return res.status(400).json({ error: 'Campo de etiqueta inválido.' });
-  const cond = condCentros(req.params.entidad, entity);
+  const cond = req.params.entidad === 'tipos_material' ? '(t.id_centro IS NULL OR t.id_centro = ANY($1::int[]))' : condCentros(req.params.entidad, entity);
   const label = req.params.entidad === 'microrrutas'
     ? `t.id::text || ' - ' || COALESCE((SELECT nombre_completo FROM tz_recicladores r WHERE r.id = t.id_reciclador), '')`
     : (labelField === 'id' ? 't.id::text' : 't.' + labelField);
@@ -319,6 +322,7 @@ router.get('/datos/:clave', guard(async (req, res) => {
   const filtros = [];
   const params = cond ? [ids] : [];
   if (cond) filtros.push(cond);
+  if (key === 'tipos_material') { params.push(req.sis.idsCentros); filtros.push(`(t.id_centro IS NULL OR t.id_centro = ANY($${params.length}::int[]))`); }
   if (key === 'microrrutas_detalle' && parseId(req.query.id_formulario_microrruta)) {
     params.push(parseId(req.query.id_formulario_microrruta));
     filtros.push('t.id_formulario_microrruta = $' + params.length);
@@ -528,9 +532,12 @@ router.get('/precios', exigir('precios_material'), guard(async (req, res) => {
   if (!idCentro) return res.status(400).json({ error: 'Elige una asociación.' });
   const r = await pool.query(
     `SELECT tm.id AS id_tipo_material, tm.cod_tipo_material, tm.desc_tipo_material, tm.desc_familia, p.precio,
-            to_char(p.updated_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') AS actualizado
+            to_char(p.updated_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') AS actualizado,
+            tm.id_centro IS NOT NULL AS propio, tm.desc_tipo_material_padre AS material_base,
+            (tm.id_centro IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tz_formulario_balance_masas bm WHERE bm.id_tipo_material = tm.id)) AS se_puede_quitar
      FROM tz_tipos_material tm LEFT JOIN gt_precios_material p ON p.id_tipo_material = tm.id AND p.id_centro = $1
-     ORDER BY tm.secuencia_orden, tm.desc_tipo_material`, [idCentro]);
+     WHERE tm.id_centro IS NULL OR tm.id_centro = $1
+     ORDER BY tm.secuencia_orden, tm.id_centro NULLS FIRST, tm.desc_tipo_material`, [idCentro]);
   res.json(r.rows);
 }));
 
@@ -539,7 +546,7 @@ router.put('/precios', exigirAccion('precios_material', 'editar'), guard(async (
   const b = req.body || {};
   const idCentro = centroDePrecios(req, b.id_centro);
   if (!idCentro) return res.status(400).json({ error: 'Elige una asociación.' });
-  const mat = (await pool.query('SELECT id FROM tz_tipos_material WHERE id = $1', [parseId(b.id_tipo_material)])).rows[0];
+  const mat = (await pool.query('SELECT id FROM tz_tipos_material WHERE id = $1 AND (id_centro IS NULL OR id_centro = $2)', [parseId(b.id_tipo_material), idCentro])).rows[0];
   if (!mat) return res.status(400).json({ error: 'Material inválido.' });
   if (b.precio === null || b.precio === undefined || b.precio === '') {
     await pool.query('DELETE FROM gt_precios_material WHERE id_centro = $1 AND id_tipo_material = $2', [idCentro, mat.id]);
@@ -555,6 +562,60 @@ router.put('/precios', exigirAccion('precios_material', 'editar'), guard(async (
   res.json({ message: 'Guardado.' });
 }));
 
+// Materiales propios: la asociacion agrega una clasificacion suya dentro de un material del SUI
+// (p. ej. "PET cristal" dentro de 303 PET). Solo la ve esa asociacion; en los exportes al SUI sale con
+// el codigo y el nombre del material base (cod_tipo_material_padre / desc_tipo_material_padre).
+// GET /sistema/materiales-base -> materiales del SUI (codigo de 3 digitos) a los que se les puede agregar
+router.get('/materiales-base', exigir('precios_material'), guard(async (req, res) => {
+  const r = await pool.query(`SELECT id, cod_tipo_material, desc_tipo_material, desc_familia FROM tz_tipos_material
+    WHERE id_centro IS NULL AND cod_tipo_material ~ '^[0-9]{3}$' ORDER BY secuencia_orden, cod_tipo_material`);
+  res.json(r.rows);
+}));
+// POST /sistema/materiales-propios {id_centro?, id_base, nombre}
+router.post('/materiales-propios', exigirAccion('precios_material', 'editar'), guard(async (req, res) => {
+  const b = req.body || {};
+  const idCentro = centroDePrecios(req, b.id_centro);
+  if (!idCentro) return res.status(400).json({ error: 'Elige una asociación.' });
+  const nombre = String(b.nombre || '').replace(/\s+/g, ' ').trim();
+  if (nombre.length < 2 || nombre.length > 80) return res.status(400).json({ error: 'Escribe el nombre del material (de 2 a 80 letras).' });
+  const base = (await pool.query(`SELECT id, cod_tipo_material, desc_tipo_material, desc_familia, secuencia_orden FROM tz_tipos_material
+    WHERE id = $1 AND id_centro IS NULL AND cod_tipo_material ~ '^[0-9]{3}$'`, [parseId(b.id_base)])).rows[0];
+  if (!base) return res.status(400).json({ error: 'Elige el material del SUI al que pertenece.' });
+  const repetido = (await pool.query(`SELECT 1 FROM tz_tipos_material WHERE lower(desc_tipo_material) = lower($1) AND (id_centro IS NULL OR id_centro = $2)`, [nombre, idCentro])).rows[0];
+  if (repetido) return res.status(409).json({ error: 'Ya existe un material con ese nombre.' });
+  const client = await pool.connect();
+  let nuevo;
+  try {
+    await client.query('BEGIN');
+    // Codigo interno unico: <codigo SUI>-<asociacion>-<consecutivo> (nunca se reporta: al SUI va el del material base).
+    await client.query('SELECT pg_advisory_xact_lock(733101, $1)', [idCentro]);
+    const n = Number((await client.query(`SELECT COUNT(*) AS n FROM tz_tipos_material WHERE id_centro = $1`, [idCentro])).rows[0].n) + 1;
+    nuevo = (await client.query(
+      `INSERT INTO tz_tipos_material (cod_tipo_material, desc_familia, desc_tipo_material, cod_tipo_material_padre, desc_tipo_material_padre, desc_familia_padre, secuencia_orden, id_centro)
+       VALUES ($1,$2,$3,$4,$5,$2,$6,$7) RETURNING id`,
+      [base.cod_tipo_material + '-' + idCentro + '-' + n + '-' + Date.now().toString(36), base.desc_familia, nombre, base.cod_tipo_material, base.desc_tipo_material, base.secuencia_orden, idCentro])).rows[0];
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+  await logActivity(req.user.id, 'sistema_material_propio_creado', { id_centro: idCentro, id: nuevo.id, nombre, base: base.cod_tipo_material }, req.ip);
+  res.json({ message: 'Material agregado.', id: nuevo.id });
+}));
+// DELETE /sistema/materiales-propios/:id -> solo si todavia no se ha usado en el balance de masas
+router.delete('/materiales-propios/:id', exigirAccion('precios_material', 'editar'), guard(async (req, res) => {
+  const m = (await pool.query('SELECT id, id_centro, desc_tipo_material FROM tz_tipos_material WHERE id = $1 AND id_centro = ANY($2::int[])', [parseId(req.params.id), req.sis.idsCentros])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material no encontrado.' });
+  const usado = (await pool.query('SELECT 1 FROM tz_formulario_balance_masas WHERE id_tipo_material = $1 LIMIT 1', [m.id])).rows[0];
+  if (usado) return res.status(409).json({ error: 'Este material ya tiene compras registradas en el balance; no se puede quitar.' });
+  await pool.query('DELETE FROM gt_precios_material WHERE id_tipo_material = $1', [m.id]);
+  await pool.query('DELETE FROM tz_tipos_material WHERE id = $1', [m.id]);
+  await logActivity(req.user.id, 'sistema_material_propio_quitado', { id_centro: m.id_centro, id: m.id, nombre: m.desc_tipo_material }, req.ip);
+  res.json({ message: 'Material quitado.' });
+}));
+
 // ============================== Formulario balance de masas ==============================
 // Mismo formulario de Pruebas (un reciclador, un dia, una fila por material), acotado a la asociacion.
 
@@ -564,7 +625,9 @@ router.get('/bm/contexto', exigir('balance_masas'), guard(async (req, res) => {
     `SELECT r.id, r.id_centro, c.desc_centro AS id_centro_label, r.nombre_completo, r.nro_documento, r.tipo_de_vehiculo, r.placa,
             COALESCE(c.pct_rechazo_estimado, 0)::float AS pct_rechazo
      FROM tz_recicladores r JOIN tz_centros c ON c.id = r.id_centro WHERE r.id_centro = ANY($1::int[]) ORDER BY r.nombre_completo`, [req.sis.idsCentros]);
-  const mat = await pool.query('SELECT id, cod_tipo_material, desc_tipo_material, desc_familia, secuencia_orden FROM tz_tipos_material ORDER BY secuencia_orden, desc_tipo_material');
+  // Materiales del SUI + los propios de cada asociacion (id_centro: el formulario muestra solo los del reciclador elegido).
+  const mat = await pool.query(`SELECT id, cod_tipo_material, desc_tipo_material, desc_familia, secuencia_orden, id_centro FROM tz_tipos_material
+    WHERE id_centro IS NULL OR id_centro = ANY($1::int[]) ORDER BY secuencia_orden, id_centro NULLS FIRST, desc_tipo_material`, [req.sis.idsCentros]);
   // Precios fijos por asociacion: { id_centro: { id_tipo_material: precio } }
   const pr = await pool.query('SELECT id_centro, id_tipo_material, precio::float AS precio FROM gt_precios_material WHERE id_centro = ANY($1::int[])', [req.sis.idsCentros]);
   const precios = {};
@@ -705,7 +768,8 @@ router.post('/bm/anexar', exigirAccion('balance_masas', 'crear'), guard(async (r
 
 // ============================== Importar datos / Lista cargues ==============================
 
-const tiposCarguePermitidos = (req) => Object.keys(CARGUES).filter((t) => CARGUES[t].claves.some((c) => tiene(req, c)));
+// El cargue masivo del balance de masas es solo para el fundador y los administradores.
+const tiposCarguePermitidos = (req) => Object.keys(CARGUES).filter((t) => (t !== 'balance_masas' || req.sis.todas) && CARGUES[t].claves.some((c) => tiene(req, c)));
 
 // GET /sistema/importar/tipos -> tipos de archivo que el perfil puede cargar
 router.get('/importar/tipos', exigir('importar'), (req, res) => {
@@ -972,7 +1036,7 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
      JOIN tz_centros c ON c.id = bm.id_centro
      LEFT JOIN tz_recicladores r ON r.id = bm.id_reciclador
      LEFT JOIN tz_tipos_material tm ON tm.id = bm.id_tipo_material
-     LEFT JOIN tz_tipos_material p ON p.cod_tipo_material = CASE WHEN length(tm.cod_tipo_material) = 4 THEN left(tm.cod_tipo_material, 3) ELSE tm.cod_tipo_material END
+     LEFT JOIN tz_tipos_material p ON p.cod_tipo_material = COALESCE(tm.cod_tipo_material_padre, CASE WHEN length(tm.cod_tipo_material) = 4 THEN left(tm.cod_tipo_material, 3) ELSE tm.cod_tipo_material END)
      LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
      LEFT JOIN tz_numacros nm ON nm.id = bm.id_numacro
      WHERE bm.id_centro = ANY($1::int[]) AND bm.fecha BETWEEN $2 AND $3 AND COALESCE(bm.cantidad, 0) > 0
@@ -996,7 +1060,7 @@ router.get('/validador/opciones', exigir('validador_bm'), guard(async (req, res)
     pool.query('SELECT id, id_centro, nro_documento, nombre_completo FROM tz_recicladores WHERE id_centro = ANY($1::int[]) ORDER BY nombre_completo', [ids]),
     pool.query(`SELECT id, cod_tipo_material, desc_tipo_material,
                 COALESCE(cod_tipo_material_padre, CASE WHEN length(cod_tipo_material) = 4 THEN left(cod_tipo_material, 3) ELSE cod_tipo_material END) AS cod_padre
-                FROM tz_tipos_material ORDER BY secuencia_orden, cod_tipo_material`)
+                , id_centro FROM tz_tipos_material WHERE id_centro IS NULL OR id_centro = ANY($1::int[]) ORDER BY secuencia_orden, cod_tipo_material`, [ids])
   ]);
   res.json({ ecas: ecas.rows, numacros: numacros.rows, recicladores: recicladores.rows, materiales: materiales.rows });
 }));

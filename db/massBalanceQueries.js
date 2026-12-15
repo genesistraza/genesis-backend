@@ -4,15 +4,17 @@ const pool = require('./pool');
 // panel de administracion (mass_balance_entries) MAS lo registrado en Registro (formulario de balance
 // del sistema). En Registro la cantidad y el rechazo van en kilos y el valor es por kilo.
 const FUENTE = `(
-  SELECT fecha, semana, reciclador_documento, reciclador_nombre, material_desc, toneladas, toneladas_rechazo, valor_total
+  SELECT fecha, semana, reciclador_documento, reciclador_nombre, material_desc, toneladas, toneladas_rechazo, valor_total, NULL::text AS eca
   FROM mass_balance_entries WHERE association_id = $1
   UNION ALL
   SELECT bm.fecha, ((EXTRACT(DAY FROM bm.fecha)::int - 1) / 7) + 1 AS semana, r.nro_documento, r.nombre_completo, tm.desc_tipo_material,
-         COALESCE(bm.cantidad, 0) / 1000.0, COALESCE(bm.cantidad_rechazo, 0) / 1000.0, COALESCE(bm.cantidad, 0) * COALESCE(bm.valor, 0)
+         COALESCE(bm.cantidad, 0) / 1000.0, COALESCE(bm.cantidad_rechazo, 0) / 1000.0, COALESCE(bm.cantidad, 0) * COALESCE(bm.valor, 0),
+         NULLIF(concat_ws(' - ', b.cod_bodega, b.desc_bodega), '') AS eca
   FROM tz_formulario_balance_masas bm
   JOIN tz_centros c ON c.id = bm.id_centro AND c.modulo = 'sistema' AND c.association_id = $1
   LEFT JOIN tz_recicladores r ON r.id = bm.id_reciclador
   LEFT JOIN tz_tipos_material tm ON tm.id = bm.id_tipo_material
+  LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
 ) src`;
 
 // Traduce (period, value) a una condicion SQL y a la granularidad con la que se debe agrupar
@@ -76,7 +78,7 @@ async function getMassBalanceSummary(associationId, period, value) {
   );
 
   const recent = await pool.query(
-    `SELECT fecha, reciclador_nombre, material_desc, toneladas, valor_total
+    `SELECT fecha, reciclador_nombre, material_desc, toneladas, valor_total, eca
      FROM ${FUENTE} WHERE true ${filter.whereExtra}
      ORDER BY fecha DESC LIMIT 30`,
     params

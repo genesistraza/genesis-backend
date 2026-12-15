@@ -170,7 +170,8 @@ const UNIQUE_RULES = {
 // ---- Pertenencia al mismo centro / existencia de lo referenciado ----
 async function refInfo(ctx, entities, refKey, id) {
   const ref = entities[refKey];
-  const hasCentro = ref.fields.some((f) => f.name === 'id_centro');
+  // Los tipos de material son globales (id_centro NULL) o propios de una asociacion.
+  const hasCentro = ref.fields.some((f) => f.name === 'id_centro') || refKey === 'tipos_material';
   const cacheKey = refKey + ':' + id;
   if (ctx.refCache.has(cacheKey)) return ctx.refCache.get(cacheKey);
   let info = null;
@@ -237,7 +238,8 @@ async function validateRecord(entities, entityKey, input, { existing = null, id 
       const info = await refInfo(ctx, entities, f.entity, v);
       if (!info) { errors.push(`"${f.label}": el registro seleccionado no existe.`); continue; }
       const entityHasCentro = entity.fields.some((x) => x.name === 'id_centro');
-      if (entityHasCentro && info.id_centro !== undefined && merged.id_centro != null && info.id_centro !== Number(merged.id_centro)) {
+      const global = f.entity === 'tipos_material' && info.id_centro === null;
+      if (entityHasCentro && !global && info.id_centro !== undefined && merged.id_centro != null && info.id_centro !== Number(merged.id_centro)) {
         errors.push(`"${f.label}": pertenece a otro centro (asociación); no se pueden mezclar datos de asociaciones distintas.`);
       }
     }

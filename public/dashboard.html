@@ -26,6 +26,12 @@
   .routes-list-head{position:sticky;top:0;z-index:2;background:#F1F5FB;color:#0B3D80;font-weight:600;font-size:11.5px;padding-left:12px;}
   .routes-list-sub .ruta{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ink,#1a2433);}
   .routes-list-sub .num{text-align:right;}
+  .side-link.bloqueado{opacity:.55;cursor:not-allowed;}
+  .side-link.bloqueado:before{content:'\1F512';margin-right:6px;font-size:12px;}
+  .lock-panel{border:2px solid #C0392B;background:#FFF5F4;}
+  .lock-panel h2{color:#C0392B;}
+  .routes-estado{border:1px solid var(--line,#dde3ec);border-radius:8px;padding:7px 10px;font-size:13px;background:#fff;}
+  .routes-list-item.inactivo .name:after{content:' · inactivo';color:#C0392B;font-size:11.5px;font-weight:600;}
   .routes-excel{border:1px solid #7AB72E;background:#fff;color:#3d6b10;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
   .routes-excel:hover{background:#f3f9ea;}
   .gt-ruta-tag{background:transparent;border:0;padding:0;box-shadow:none;}
@@ -81,7 +87,7 @@
       <div class="side-link sub" data-tab="balance" onclick="showTab('balance')">Balance de masas</div>
       <div class="side-link sub" data-tab="recicladores" onclick="showTab('recicladores')">Recicladores</div>
     </div>
-    <div class="side-link" data-tab="planes" onclick="showTab('planes')">Ver planes</div>
+    <div class="side-link" data-tab="planes" onclick="showTab('planes')">Mis planes</div>
     <div class="side-link side-group-toggle" id="salirGroupToggle" onclick="gtToggleSalirGroup()">
       <span>Salir</span><span class="caret">▾</span>
     </div>
@@ -121,7 +127,7 @@
     <section class="tab-panel" id="tab-planes" style="display:none;">
       <div id="planPickerPanel" class="panel">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-          <h2 style="margin:0;">Planes</h2>
+          <h2 style="margin:0;">Mis planes</h2>
           <div style="display:flex;gap:8px;">
             <button type="button" class="btn btn-primary" id="cycleMensualBtn" onclick="setPlanPickerCycle('mensual')">Mensual</button>
             <button type="button" class="btn btn-outline" id="cycleAnualBtn" onclick="setPlanPickerCycle('anual')">Anual</button>
@@ -172,15 +178,15 @@
       <div id="noAssociationPanel" class="panel" style="display:none;text-align:center;">
         <h2>Aún no tienes un plan activo</h2>
         <p style="color:var(--ink-soft);margin-top:8px;">Elige un plan desde la landing para empezar.</p>
-        <button type="button" class="btn btn-primary" onclick="showTab('planes')" style="margin-top:18px;">Ver planes</button>
+        <button type="button" class="btn btn-primary" onclick="showTab('planes')" style="margin-top:18px;">Mis planes</button>
       </div>
 
       <div id="renewalPanel" class="panel" style="display:none;">
         <div class="panel-head">
-          <h2>Tu plan</h2>
+          <h2 id="renewalTitulo">Tu plan</h2>
         </div>
         <p id="renewalMsg" style="color:var(--ink-soft);margin-bottom:16px;"></p>
-        <button class="btn btn-primary" id="renewBtn" onclick="renewSubscription()" style="display:none;">Continuar con el mismo plan</button>
+        <button class="btn btn-primary" id="renewBtn" onclick="showTab('planes')" style="display:none;">Realizar pago</button>
         <button class="btn btn-outline" id="changePlanBtn" onclick="openPlanPicker()">Cambiar de plan</button>
         <p id="renewError" style="display:none;color:#C0392B;font-size:13px;margin-top:12px;"></p>
       </div>
@@ -206,6 +212,7 @@
         <div id="routesMap"></div>
         <div class="routes-toolbar">
           <label class="routes-check-all"><input type="checkbox" id="routesToggleAll" checked> Ver todos</label>
+          <select id="routesEstado" class="routes-estado" title="Por defecto no se muestran las rutas de los recicladores inactivos"><option value="activo">Activos</option><option value="inactivo">Inactivos</option><option value="">Todos</option></select>
           <input type="text" id="routesSearch" class="routes-search" placeholder="Buscar por nombre, documento, placa o días…">
           <button type="button" class="routes-excel" id="routesExcel" title="Todas las rutas, una fila por ruta">Descargar Excel</button>
         </div>
@@ -255,7 +262,7 @@
             <div class="panel-head"><h2>Últimas entradas</h2></div>
             <div class="table-scroll" style="max-height:300px;overflow-y:auto;">
               <table class="data-table">
-                <thead><tr><th>Fecha</th><th>Reciclador</th><th>Material</th><th>Ton.</th><th>Valor</th></tr></thead>
+                <thead><tr><th>Fecha</th><th>ECA</th><th>Reciclador</th><th>Material</th><th>Ton.</th><th>Valor</th></tr></thead>
                 <tbody id="balanceRecentBody"></tbody>
               </table>
             </div>
@@ -328,7 +335,15 @@
   var gtBalanceLoadedOnce = false;
   var gtRecicladoresLoadedOnce = false;
 
+  // Plan vencido (o sin plan): se puede entrar con el correo, pero todo queda con candado menos
+  // "Resumen de mi cuenta" (estado y fecha de pago) y "Mis planes" (donde se paga).
+  var gtBloqueado = false;
   function showTab(name){
+    if(gtBloqueado && name !== 'resumen' && name !== 'planes'){
+      name = 'resumen';
+      var rp = document.getElementById('renewalPanel');
+      if(rp){ rp.scrollIntoView({ behavior: 'smooth', block: 'center' }); rp.animate && rp.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.02)' }, { transform: 'scale(1)' }], { duration: 450 }); }
+    }
     document.querySelectorAll('.tab-panel').forEach(function(p){ p.style.display = 'none'; });
     document.querySelectorAll('.side-link[data-tab]').forEach(function(l){ l.classList.remove('active'); });
     document.getElementById('tab-' + name).style.display = 'block';
@@ -419,7 +434,20 @@
     document.getElementById('salirGroupToggle').classList.toggle('open', willOpen);
   }
 
+  function gtAplicarBloqueo(){
+    gtBloqueado = true;
+    ['sideRegistro', 'dashboardGroupToggle', 'sideFacturar'].forEach(function(id){ var el = document.getElementById(id); if(el) el.classList.add('bloqueado'); });
+    ['registro', 'rutas', 'balance', 'recicladores'].forEach(function(t){ var l = document.querySelector('.side-link[data-tab="' + t + '"]'); if(l) l.classList.add('bloqueado'); });
+    document.getElementById('sideRegistro').style.display = '';
+    document.getElementById('dashboardSubmenu').style.display = 'none';
+    var fact = document.getElementById('sideFacturar');
+    if(fact){ fact.removeAttribute('href'); fact.removeAttribute('target'); fact.onclick = function(e){ e.preventDefault(); showTab('registro'); }; }
+    ['sistemasPanel', 'robotPanel'].forEach(function(id){ var el = document.getElementById(id); if(el) el.style.display = 'none'; });
+    showTab('resumen');
+  }
+
   function gtToggleDashboardGroup(){
+    if(gtBloqueado){ showTab('balance'); return; }
     var submenu = document.getElementById('dashboardSubmenu');
     var toggle = document.getElementById('dashboardGroupToggle');
     var willOpen = submenu.style.display === 'none';
@@ -507,11 +535,13 @@
         // Con el plan activo, el recuadro "Tu plan" repetia lo de las tarjetas de arriba: solo se
         // muestra cuando hay que renovar o pagar (para cambiar de plan esta "Ver planes").
         document.getElementById('renewalPanel').style.display = isActive ? 'none' : 'block';
+        document.getElementById('renewalPanel').classList.toggle('lock-panel', !isActive);
+        document.getElementById('renewalTitulo').textContent = isActive ? 'Tu plan' : '🔒 Tu plan está ' + (sub.status === 'vencida' ? 'vencido' : sub.status);
 
         if(!isActive){
           var amount = sub.billing_cycle === 'anual' ? sub.price_annual * 12 : sub.price_monthly;
           document.getElementById('renewalMsg').textContent =
-            'Tu plan "' + sub.plan_name + '" está ' + sub.status + '. Puedes continuar con el mismo plan (' + gtFormatCOP(amount) + ', ' + sub.billing_cycle + ') o elegir uno diferente.';
+            'Tu plan "' + sub.plan_name + '" está ' + sub.status + (sub.next_due_date ? ' desde el ' + gtFormatDate(sub.next_due_date) : '') + '. Mientras no pagues, el sistema queda bloqueado: solo puedes ver tu cuenta y pagar. Valor: ' + gtFormatCOP(amount) + ' (' + sub.billing_cycle + ').';
           window.gtPendingSubscription = { id: sub.id, amount: amount };
           renewBtn.style.display = 'inline-block';
         } else {
@@ -522,6 +552,8 @@
       } else {
         document.getElementById('noAssociationPanel').style.display = 'block';
       }
+      // Usuario de asociación sin plan activo: candado en todo menos Resumen y Mis planes.
+      if(session.role === 'operativo' && !(sub && sub.status === 'activa')) gtAplicarBloqueo();
 
       if((meData.payments || []).length > 0){
         document.getElementById('paymentsPanel').style.display = 'block';
@@ -579,10 +611,15 @@
     return ds.text();
   }
 
+  // Estado (Activo/Inactivo) de cada reciclador de la asociación, por documento (solo números).
+  var gtEstadoRec = {};
+  function gtDocNorm(d){ return String(d == null ? '' : d).replace(/\D/g, ''); }
   function loadRoutesMap(kmlUrl){
+    var estadosP = gtApiFetch('/recicladores-estado').then(function(r){ return r.ok ? r.data : []; }).catch(function(){ return []; });
     fetch(kmlUrl)
       .then(function(r){ return r.arrayBuffer(); })
       .then(gtKmlDesdeBytes)
+      .then(function(kmlText){ return estadosP.then(function(est){ est.forEach(function(x){ gtEstadoRec[gtDocNorm(x.documento)] = x.estado; }); return kmlText; }); })
       .then(function(kmlText){
         var kmlDom = new DOMParser().parseFromString(kmlText, 'text/xml');
         // Solo carpetas "hoja" (sin subcarpetas), para no dibujar dos veces lo que está anidado.
@@ -686,11 +723,17 @@
             });
           });
 
-          layer.addTo(gtMap); // visible por defecto, se puede ocultar desde la lista de abajo
-          gtRouteLayers.push({ label: label, color: color, layer: layer, bounds: bounds, visible: true, searchText: gtNormBusqueda(searchParts.join(' ')) });
+          // Reciclador inactivo (según su estado en Recicladores): su ruta queda guardada pero no se muestra por defecto.
+          var docCapa = ''; geojson.features.some(function(f){ var d = gtDocNorm((f.properties || {}).numero_documento); if(d) docCapa = d; return !!d; });
+          var inactivo = !capa.zona && !!docCapa && /inactiv|retirad|suspend/i.test(gtEstadoRec[docCapa] || '');
+          var entry = { label: label, color: color, layer: layer, bounds: bounds, visible: true, zona: !!capa.zona, inactivo: inactivo, estado: gtEstadoRec[docCapa] || '', searchText: gtNormBusqueda(searchParts.join(' ')) };
+          entry.visible = gtPasaEstado(entry);
+          if(entry.visible) layer.addTo(gtMap); // visible por defecto, se puede ocultar desde la lista de abajo
+          gtRouteLayers.push(entry);
         });
 
         if(allBounds) gtMap.fitBounds(allBounds);
+        gtContarEstados();
         renderRoutesList();
       })
       .catch(function(){
@@ -698,6 +741,14 @@
       });
   }
 
+  // Filtro de estado de Mis Rutas: 'activo' (por defecto), 'inactivo' o '' (todos). Las zonas siempre pasan.
+  function gtFiltroEstado(){ var el = document.getElementById('routesEstado'); return el ? el.value : 'activo'; }
+  function gtPasaEstado(entry){ var f = gtFiltroEstado(); return !f || entry.zona || (f === 'inactivo') === !!entry.inactivo; }
+  function gtContarEstados(){
+    var el = document.getElementById('routesEstado'); if(!el) return;
+    var recs = gtRouteLayers.filter(function(e){ return !e.zona; }), ina = recs.filter(function(e){ return e.inactivo; }).length;
+    el.options[0].text = 'Activos (' + (recs.length - ina) + ')'; el.options[1].text = 'Inactivos (' + ina + ')'; el.options[2].text = 'Todos (' + recs.length + ')';
+  }
   function gtNormBusqueda(t){
     return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
   }
@@ -716,7 +767,7 @@
     gtRouteLayers.forEach(function(entry){
       gtRutasDe(entry).forEach(function(l){
         var p = l.feature.properties || {}, n = function(v){ var x = parseFloat(String(v || '').replace(',', '.')); return isNaN(x) ? null : x; };
-        filas.push({ 'Reciclador': p.nombre || entry.label, 'N° documento': p.numero_documento || '', 'Ruta': p.ruta || '',
+        filas.push({ 'Reciclador': p.nombre || entry.label, 'N° documento': p.numero_documento || '', 'Estado': entry.estado || (entry.inactivo ? 'Inactivo' : 'Activo'), 'Ruta': p.ruta || '',
           'Días de operación': p.dias_operacion || p.frecuencia || '', 'Tipo de vehículo': p.tipo_vehiculo || '', 'Placa': p.placa || '',
           'Localidad': p.localidad || '', 'Barrios': p.barrios || '', 'Dirección inicio': p.direccion_inicio || '', 'Dirección fin': p.direccion_fin || '',
           'Distancia objetivo (km)': n(p.distancia_km_objetivo), 'Distancia recorrida (km)': n(p.distancia_km_generada), 'Recorrido por barrio': p.recorrido_por_barrio || '' });
@@ -725,7 +776,7 @@
     if(!filas.length){ alert('Este mapa no trae datos de rutas para descargar.'); return; }
     var hacer = function(){
       var ws = XLSX.utils.json_to_sheet(filas);
-      ws['!cols'] = [34, 14, 7, 30, 14, 10, 18, 44, 30, 30, 12, 12, 60].map(function(w){ return { wch: w }; });
+      ws['!cols'] = [34, 14, 10, 7, 30, 14, 10, 18, 44, 30, 30, 12, 12, 60].map(function(w){ return { wch: w }; });
       ws['!autofilter'] = { ref: ws['!ref'] };
       var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rutas');
       XLSX.writeFile(wb, 'Rutas_' + gtTodayCO() + '.xlsx');
@@ -753,11 +804,12 @@
     }
 
     gtRouteLayers.forEach(function(entry, idx){
+      if(!gtPasaEstado(entry)) return;
       var txt = ' ' + (entry.searchText || gtNormBusqueda(entry.label));
       if(q.length && !q.every(function(w){ return txt.indexOf(' ' + w) !== -1; })) return;
       shown++;
       var row = document.createElement('div');
-      row.className = 'routes-list-item';
+      row.className = 'routes-list-item' + (entry.inactivo ? ' inactivo' : '');
       row.innerHTML =
         '<input type="checkbox"' + (entry.visible ? ' checked' : '') + '>' +
         '<span class="routes-dot" style="background:' + entry.color + '"></span>' +
@@ -822,7 +874,8 @@
   function syncRoutesToggleAll(){
     var toggleAll = document.getElementById('routesToggleAll');
     if(!toggleAll) return;
-    toggleAll.checked = gtRouteLayers.length > 0 && gtRouteLayers.every(function(e){ return e.visible; });
+    var l = gtRouteLayers.filter(gtPasaEstado);
+    toggleAll.checked = l.length > 0 && l.every(function(e){ return e.visible; });
   }
 
   var gtRoutesToggleAllEl = document.getElementById('routesToggleAll');
@@ -831,7 +884,14 @@
       // Se lee una sola vez: setRouteVisibility vuelve a calcular la casilla y, a mitad del recorrido,
       // la desmarcaba (solo se prendía la primera ruta).
       var verTodos = gtRoutesToggleAllEl.checked;
-      gtRouteLayers.forEach(function(entry, idx){ setRouteVisibility(idx, verTodos); });
+      gtRouteLayers.forEach(function(entry, idx){ setRouteVisibility(idx, verTodos && gtPasaEstado(entry)); });
+      renderRoutesList(document.getElementById('routesSearch').value);
+    });
+  }
+  var gtRoutesEstadoEl = document.getElementById('routesEstado');
+  if(gtRoutesEstadoEl){
+    gtRoutesEstadoEl.addEventListener('change', function(){
+      gtRouteLayers.forEach(function(entry, idx){ setRouteVisibility(idx, gtPasaEstado(entry)); });
       renderRoutesList(document.getElementById('routesSearch').value);
     });
   }
@@ -881,7 +941,7 @@
       '<p class="desc"></p><ul class="feat" style="margin:6px 0 0 18px;font-size:13px;color:var(--ink-soft);"></ul>' +
       '<div class="estado" style="margin-top:12px;"></div>' +
       '<p class="recordatorio" style="font-size:13px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF4E5;color:#7A4A00;"></p>' +
-      '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;">Renovar pago</button>';
+      '<button type="button" class="btn btn-primary" style="width:100%;margin-top:12px;">' + (sub.status === 'activa' ? 'Pagar el próximo mes' : 'Realizar pago') + '</button>';
     div.querySelector('h3').textContent = sub.plan_name;
     div.querySelector('.amount').textContent = gtFormatCOP(amount);
     div.querySelector('small').textContent = sub.billing_cycle === 'anual' ? '/año' : '/mes';
@@ -1178,16 +1238,17 @@
       var recentBody = document.getElementById('balanceRecentBody');
       recentBody.innerHTML = '';
       if(d.recent.length === 0){
-        recentBody.innerHTML = '<tr><td class="empty-row" colspan="5">Sin entradas en este periodo.</td></tr>';
+        recentBody.innerHTML = '<tr><td class="empty-row" colspan="6">Sin entradas en este periodo.</td></tr>';
       }
       d.recent.forEach(function(r){
         var tr = document.createElement('tr');
-        tr.innerHTML = '<td></td><td></td><td></td><td></td><td></td>';
+        tr.innerHTML = '<td></td><td></td><td></td><td></td><td></td><td></td>';
         tr.children[0].textContent = gtFormatDate(r.fecha);
-        tr.children[1].textContent = r.reciclador_nombre || '—';
-        tr.children[2].textContent = r.material_desc || '—';
-        tr.children[3].textContent = Number(r.toneladas).toLocaleString('es-CO', {maximumFractionDigits: 3});
-        tr.children[4].textContent = gtFormatCOP(r.valor_total);
+        tr.children[1].textContent = r.eca || '—';
+        tr.children[2].textContent = r.reciclador_nombre || '—';
+        tr.children[3].textContent = r.material_desc || '—';
+        tr.children[4].textContent = Number(r.toneladas).toLocaleString('es-CO', {maximumFractionDigits: 3});
+        tr.children[5].textContent = gtFormatCOP(r.valor_total);
         recentBody.appendChild(tr);
       });
     }).catch(function(){
