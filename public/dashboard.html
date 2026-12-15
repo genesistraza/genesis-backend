@@ -539,12 +539,40 @@
   var gtRouteLayers = []; // { label, color, layer, bounds, visible }
   var GT_ROUTE_COLORS = ['#1E6FD6', '#F2941F', '#7AB72E', '#C0392B', '#8E44AD', '#0FB5A6', '#D4A017', '#E91E8C'];
 
+  // Un KMZ es un ZIP con el doc.kml adentro (así lo exportan Google My Maps y Google Earth).
+  // Se descomprime aquí mismo: se lee el directorio central del ZIP y se infla el primer .kml.
+  function gtKmlDesdeBytes(buf){
+    var b = new Uint8Array(buf);
+    if(!(b[0] === 0x50 && b[1] === 0x4B)) return Promise.resolve(new TextDecoder('utf-8').decode(b));
+    var dv = new DataView(buf), eocd = -1;
+    for(var i = b.length - 22; i >= Math.max(0, b.length - 65557); i--){ if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; } }
+    if(eocd < 0) return Promise.reject(new Error('KMZ dañado'));
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), hit = null;
+    for(var k = 0; k < n; k++){
+      var met = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true);
+      var nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      var off = dv.getUint32(p + 42, true), name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
+      if(/\.kml$/i.test(name) && (!hit || /(^|\/)doc\.kml$/i.test(name))) hit = { met: met, csz: csz, off: off };
+      p += 46 + nl + el + cl;
+    }
+    if(!hit) return Promise.reject(new Error('El KMZ no trae ningún .kml'));
+    var start = hit.off + 30 + dv.getUint16(hit.off + 26, true) + dv.getUint16(hit.off + 28, true);
+    var data = b.subarray(start, start + hit.csz);
+    if(hit.met === 0) return Promise.resolve(new TextDecoder('utf-8').decode(data));
+    var ds = new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')));
+    return ds.text();
+  }
+
   function loadRoutesMap(kmlUrl){
     fetch(kmlUrl)
-      .then(function(r){ return r.text(); })
+      .then(function(r){ return r.arrayBuffer(); })
+      .then(gtKmlDesdeBytes)
       .then(function(kmlText){
         var kmlDom = new DOMParser().parseFromString(kmlText, 'text/xml');
-        var folders = Array.prototype.slice.call(kmlDom.getElementsByTagName('Folder'));
+        // Solo carpetas "hoja" (sin subcarpetas), para no dibujar dos veces lo que está anidado.
+        var folders = Array.prototype.slice.call(kmlDom.getElementsByTagName('Folder')).filter(function(f){
+          return f.getElementsByTagName('Folder').length === 0;
+        });
 
         gtMap = L.map('routesMap').setView([4.6097, -74.0817], 11); // Bogotá por defecto
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -557,16 +585,39 @@
         // Si el KML no tiene carpetas, se trata como una sola capa con todo el archivo.
         var groups = folders.length > 0 ? folders : [kmlDom];
 
+        // Cada carpeta es una capa. Si una carpeta trae las rutas de varios recicladores
+        // (p. ej. un KMZ exportado de Google My Maps), se separa en una capa por reciclador
+        // usando el campo "nombre". Los polígonos (localidades, barrios) van solo con borde.
+        var capas = [];
         groups.forEach(function(node, i){
-          var color = GT_ROUTE_COLORS[i % GT_ROUTE_COLORS.length];
           var nameEl = node.getElementsByTagName('name')[0];
           var label = nameEl ? nameEl.textContent : ('Reciclador ' + (i + 1));
+          var feats = toGeoJSON.kml(node).features;
+          var esArea = function(g){
+            return !!g && (/Polygon/.test(g.type) || (g.type === 'GeometryCollection' && g.geometries.length > 0 && g.geometries.every(esArea)));
+          };
+          var area = feats.filter(function(f){ return esArea(f.geometry); });
+          var resto = feats.filter(function(f){ return area.indexOf(f) < 0; });
+          var porNombre = {}, orden = [];
+          resto.forEach(function(f){
+            var nom = (f.properties && f.properties.nombre) || '';
+            if(!porNombre[nom]){ porNombre[nom] = []; orden.push(nom); }
+            porNombre[nom].push(f);
+          });
+          var separar = orden.length > 1 && orden.every(function(x){ return x; });
+          if(separar) orden.forEach(function(nom){ capas.push({ label: nom, feats: porNombre[nom] }); });
+          else if(resto.length) capas.push({ label: label, feats: resto });
+          if(area.length) capas.push({ label: label + (resto.length ? ' (zonas)' : ''), feats: area, zona: true });
+        });
 
-          var geojson = toGeoJSON.kml(node);
-          if(!geojson.features.length) return;
+        var nColor = 0;
+        capas.forEach(function(capa){
+          var label = capa.label;
+          var color = capa.zona ? '#5B6B82' : GT_ROUTE_COLORS[(nColor++) % GT_ROUTE_COLORS.length];
+          var geojson = { type: 'FeatureCollection', features: capa.feats };
 
           var layer = L.geoJSON(geojson, {
-            style: { color: color, weight: 4 },
+            style: capa.zona ? { color: color, weight: 1.5, fillOpacity: 0.04, dashArray: '4 4' } : { color: color, weight: 4 },
             pointToLayer: function(feature, latlng){ return L.circleMarker(latlng, { radius: 6, color: color, fillColor: color, fillOpacity: 1 }); },
             onEachFeature: function(feature, lyr){
               var p = feature.properties || {};
