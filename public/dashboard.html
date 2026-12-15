@@ -20,6 +20,8 @@
   .routes-list-item:hover{background:var(--bg-soft,#f7f8fa);}
   .routes-dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto;}
   .routes-list-item .name{flex:1;}
+  .routes-list-sub{padding:5px 12px 5px 52px;font-size:12px;color:var(--ink-soft,#5b6b80);border-bottom:1px solid var(--border,#eee);cursor:pointer;}
+  .routes-list-sub:hover{background:var(--bg-soft,#f7f8fa);color:var(--ink,#1a2433);}
   .routes-list-empty{padding:14px;text-align:center;color:var(--ink-soft);font-size:13.5px;}
   /* Foto de la persona junto al logo de la asociacion */
   .user-foto{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 2px 10px rgba(10,51,105,.18);display:inline-flex;align-items:center;justify-content:center;background:#DCEFFC;color:var(--blue-deep);font-family:'Poppins',sans-serif;font-weight:700;font-size:30px;flex:none;}
@@ -632,6 +634,7 @@
                 ['Ruta', p.ruta],
                 ['Localidad', p.localidad],
                 ['Barrios', p.barrios],
+                ['Recorrido por barrio', p.recorrido_por_barrio],
                 ['Distancia objetivo', p.distancia_km_objetivo ? (p.distancia_km_objetivo + ' km') : null],
                 ['Distancia recorrida', p.distancia_km_generada ? (p.distancia_km_generada + ' km') : null]
               ].filter(function(r){ return r[1]; });
@@ -698,6 +701,25 @@
         if(entry.visible && entry.bounds && entry.bounds.isValid()) gtMap.fitBounds(entry.bounds);
       });
       listEl.appendChild(row);
+
+      // Debajo del reciclador, una línea por ruta con sus datos; al tocarla se ve en el mapa con su ficha.
+      entry.layer.getLayers().forEach(function(lyr){
+        var p = (lyr.feature && lyr.feature.properties) || {};
+        if(!p.ruta && !p.frecuencia && !p.dias_operacion) return;
+        var km = p.distancia_km_generada || p.distancia_km_objetivo;
+        var partes = [p.ruta || p.name, p.dias_operacion || p.frecuencia, p.localidad, p.barrios, km ? String(km).replace('.', ',') + ' km' : null, p.tipo_vehiculo]
+          .filter(function(x){ return x; });
+        var sub = document.createElement('div');
+        sub.className = 'routes-list-sub';
+        sub.textContent = partes.join(' · ');
+        sub.addEventListener('click', function(e){
+          e.stopPropagation();
+          if(!entry.visible) setRouteVisibility(idx, true), (checkbox.checked = true);
+          if(lyr.getBounds) gtMap.fitBounds(lyr.getBounds(), { maxZoom: 17 });
+          if(lyr.openPopup) lyr.openPopup();
+        });
+        listEl.appendChild(sub);
+      });
     });
 
     if(shown === 0){
@@ -727,7 +749,10 @@
   var gtRoutesToggleAllEl = document.getElementById('routesToggleAll');
   if(gtRoutesToggleAllEl){
     gtRoutesToggleAllEl.addEventListener('change', function(){
-      gtRouteLayers.forEach(function(entry, idx){ setRouteVisibility(idx, gtRoutesToggleAllEl.checked); });
+      // Se lee una sola vez: setRouteVisibility vuelve a calcular la casilla y, a mitad del recorrido,
+      // la desmarcaba (solo se prendía la primera ruta).
+      var verTodos = gtRoutesToggleAllEl.checked;
+      gtRouteLayers.forEach(function(entry, idx){ setRouteVisibility(idx, verTodos); });
       renderRoutesList(document.getElementById('routesSearch').value);
     });
   }
