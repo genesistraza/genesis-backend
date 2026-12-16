@@ -620,7 +620,8 @@
       '<ol class="pasos" id="bmPasos"><li data-p="1"><b>1</b> Elige la fecha</li><li data-p="2"><b>2</b> Busca el reciclador</li><li data-p="3"><b>3</b> Escribe los kilos de cada material <small>(se guarda solo)</small></li><li data-p="4"><b>4</b> Imprime la factura</li></ol>' +
       '<div class="bm-head">' +
       '<div><label>Fecha</label><input type="date" id="bmFecha" max="' + hoy + '" value="' + hoy + '"></div>' +
-      '<div><label>Reciclador</label><button class="b pri" id="bmBuscar" style="width:100%;">' + ic('buscar') + ' Buscar reciclador</button></div>' +
+      '<div><label>Reciclador</label><button class="b pri" id="bmBuscar" style="width:100%;">' + ic('buscar') + ' Buscar reciclador</button>' +
+        '<button type="button" class="b sm" id="bmIndet" style="width:100%;margin-top:4px;" title="Compra a alguien que no hace parte de la prestación del servicio. Va completa como No SUI y sale en su reporte aparte, no en el balance de masas ni en el validador.">Persona indeterminada (no SUI)</button></div>' +
       '<div><label>Nombre</label><input id="bmNombre" disabled></div><div><label>Documento</label><input id="bmDoc" disabled></div>' +
       '<div><label>Vehículo</label><input id="bmVeh" disabled></div><div><label>Placa</label><input id="bmPlaca" disabled></div>' +
       '<div><label>ECA (NUECA)</label><select id="bmBodega" disabled></select></div><div><label>Numacro</label><select id="bmMacro" disabled></select></div>' +
@@ -641,6 +642,7 @@
       '<p class="muted" style="margin:6px 0 0;font-size:11.5px;">Si no escribes el rechazo, el sistema pone el ' + String(1.8).replace('.', ',') + ' % de los kilos (se ve en gris, "est."). Si lo pesaste, escribe el valor real. El rechazo y el no SUI nunca pueden ser mayores que los kilos recibidos.</p></div>';
     $('bmFecha').onchange = function(){ guardarYa(); cargarDiaBm(); };
     $('bmBuscar').onclick = function(){ guardarYa(); abrirPickerBm(); };
+    $('bmIndet').onclick = function(){ guardarYa(); elegirIndeterminadoBm(); };
     $('bmFamilia').onchange = pintarGridBm;
     $('bmGuardarBtn').onclick = function(){ if(BM.anexo) return sumarAnexo(); clearTimeout(BM.timer); BM.dirty = true; guardarAuto(); };
     $('bmAnexar').onclick = iniciarAnexo;
@@ -658,6 +660,7 @@
         BM.valores[id].valor = String(pf);
         var iv = document.querySelector('#bmBody input[data-m="' + id + '"][data-c="valor"]'); if(iv) iv.value = String(pf);
       }
+      if(BM.sel && BM.sel.es_indeterminado && i.getAttribute('data-c') === 'cantidad'){ BM.valores[id].cantidad_nosui = i.value; var ins = document.querySelector('#bmBody input[data-m="' + id + '"][data-c="cantidad_nosui"]'); if(ins) ins.value = i.value; }
       totalesBm();
       if(!BM.anexo){ estadoBm('Escribiendo…'); botonBm('pendiente'); programarGuardado(1500); } else botonBm('pendiente');
     });
@@ -699,7 +702,7 @@
       '<div class="pie"><button class="b" onclick="cerrarModal()">Cerrar</button></div>');
     var pintar = function(){
       var d = $('pkDoc').value.trim().toLowerCase(), n = $('pkNom').value.trim().toLowerCase(), a = $('pkAso') ? $('pkAso').value.trim().toLowerCase() : '';
-      var l = BM.rec.filter(function(r){ return String(r.nro_documento || '').toLowerCase().indexOf(d) !== -1 && String(r.nombre_completo || '').toLowerCase().indexOf(n) !== -1 && String(r.id_centro_label || '').toLowerCase().indexOf(a) !== -1; }).slice(0, 200);
+      var l = BM.rec.filter(function(r){ return !r.es_indeterminado && String(r.nro_documento || '').toLowerCase().indexOf(d) !== -1 && String(r.nombre_completo || '').toLowerCase().indexOf(n) !== -1 && String(r.id_centro_label || '').toLowerCase().indexOf(a) !== -1; }).slice(0, 200);
       $('pkList').innerHTML = l.length ? l.map(function(r){ return '<div class="pick-row" data-id="' + r.id + '"><span>' + esc(r.nro_documento) + '</span><span>' + esc(r.nombre_completo) + '</span><span class="muted">' + esc(r.id_centro_label) + '</span></div>'; }).join('') : '<p class="muted" style="padding:10px;">Sin resultados.</p>';
       $('pkList').querySelectorAll('.pick-row').forEach(function(x){ x.onclick = function(){ elegirRecBm(Number(x.getAttribute('data-id'))); }; });
     };
@@ -720,6 +723,20 @@
     var v = [m1, m2].filter(Boolean).join(','), sel = $('bmRutas');
     if(v && !sel.querySelector('option[value="' + v + '"]') && m1 && m2){ var o = document.createElement('option'); o.value = v; o.textContent = 'Ambas rutas'; sel.appendChild(o); }
     sel.value = sel.querySelector('option[value="' + v + '"]') ? v : '';
+  }
+  // Persona indeterminada de la asociacion (se crea la primera vez). Con varias asociaciones, se elige cual.
+  function elegirIndeterminadoBm(){
+    var pedir = function(idCentro){
+      api('/bm/indeterminado', { method: 'POST', body: JSON.stringify({ id_centro: idCentro || null }) }).then(function(r){
+        if(!r.ok){ estadoBm(r.data.error, 'err'); return; }
+        BM.rec = BM.rec.filter(function(x){ return x.id !== r.data.id; }).concat([r.data]);
+        elegirRecBm(r.data.id);
+      });
+    };
+    if(SIS.me.centros.length <= 1) return pedir(SIS.me.centros[0] && SIS.me.centros[0].id);
+    abrirModal('<h3>Persona indeterminada</h3><p class="muted">¿De qué asociación es la compra?</p><div class="tw" style="max-height:55vh;">' +
+      SIS.me.centros.map(function(c){ return '<div class="pick-row" data-c="' + c.id + '"><span>' + esc(c.nombre) + '</span></div>'; }).join('') + '</div><div class="pie"><button class="b" onclick="cerrarModal()">Cerrar</button></div>');
+    document.querySelectorAll('.pick-row[data-c]').forEach(function(x){ x.onclick = function(){ cerrarModal(); pedir(Number(x.getAttribute('data-c'))); }; });
   }
   function elegirRecBm(id){
     var r = BM.rec.find(function(x){ return x.id === id; }); if(!r) return;
@@ -761,7 +778,7 @@
       ['bmBodega', 'bmMacro'].forEach(function(id){ var ops = $(id).querySelectorAll('option[value]:not([value=""])'); if(!$(id).value && ops.length === 1){ $(id).value = ops[0].value; if(filas.length){ BM.dirty = true; programarGuardado(800); } } });
       pintarGridBm(); pasoBm();
       botonBm(filas.length ? 'guardado' : 'vacio');
-      estadoBm(filas.length ? '✓ Este día ya tiene ' + filas.length + ' material(es) guardado(s). Puedes corregir o imprimir.' : 'Escribe los kilos de cada material. Se guarda solo.', filas.length ? 'ok' : '');
+      estadoBm((rec.es_indeterminado ? 'Persona indeterminada: todo va como No SUI y sale solo en su reporte aparte. ' : '') + (filas.length ? '✓ Este día ya tiene ' + filas.length + ' material(es) guardado(s). Puedes corregir o imprimir.' : 'Escribe los kilos de cada material. Se guarda solo.'), filas.length ? 'ok' : '');
       var primero = document.querySelector('#bmBody input[data-c="cantidad"]:not([disabled])'); if(primero && !filas.length) primero.focus();
     });
   }
@@ -795,7 +812,8 @@
     var dis = BM.sel ? '' : ' disabled';
     $('bmBody').innerHTML = lista.map(function(m){
       var v = BM.valores[m.id] || {};
-      var c = function(campo, step){ return '<td class="num"><input type="number" min="0" step="' + step + '" data-m="' + m.id + '" data-c="' + campo + '" value="' + esc(v[campo] || '') + '"' + dis + '></td>'; };
+      var ind = BM.sel && BM.sel.es_indeterminado;
+      var c = function(campo, step){ return '<td class="num"><input type="number" min="0" step="' + step + '" data-m="' + m.id + '" data-c="' + campo + '" value="' + esc(v[campo] || '') + '"' + (ind && campo === 'cantidad_nosui' ? ' disabled title="Persona indeterminada: todo es No SUI"' : dis) + '></td>'; };
       var pf = precioFijo(m.id);
       var cv = c('valor', '0.01'); if(pf !== null) cv = cv.replace('data-c="valor"', 'data-c="valor" placeholder="' + esc(num(pf, 0)) + ' fijo" title="Precio fijo de la asociación. Puedes cambiarlo para esta compra."');
       return '<tr data-m="' + m.id + '"><td>' + esc(m.desc_tipo_material) + '</td>' + c('cantidad', '0.0001') + cv + '<td class="num bm-t"></td>' + c('cantidad_rechazo', '0.0001') + c('cantidad_nosui', '0.0001') + '</tr>';
@@ -1785,6 +1803,7 @@
     main.innerHTML = '<div class="sis-panel"><div class="sis-bar"><h2>Resumen formulario masas</h2>' +
       (SIS.me.todasAsociaciones ? '<select id="rsCentro"><option value="">Todas las asociaciones</option>' + SIS.me.centros.map(function(c){ return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join('') + '</select>' : '') +
       '<span class="muted">Desde</span><input type="date" id="rsDesde" value="' + hoy.slice(0, 8) + '01"><span class="muted">Hasta</span><input type="date" id="rsHasta" value="' + hoy + '"><button class="b pri" id="rsVer">Ver</button>' +
+      '<select id="rsTipo" title="Las compras a persona indeterminada son un reporte aparte"><option value="">Balance de masas</option><option value="1">Persona indeterminada (no SUI)</option></select>' +
       '<select id="rsAgr"><option value="material">Por material</option><option value="familia">Por familia</option><option value="mes">Por mes</option></select><span class="spacer"></span><button class="b" id="rsCsv">' + ic('excel') + ' Exportar Excel</button></div>' + ayuda('resumen_masas') + '<p id="rsMsg" class="msg"></p><div class="tw" id="rsTabla"></div></div>';
     var datos = [], vista = [];
     var pintar = function(){
@@ -1801,14 +1820,14 @@
         '</tbody><tfoot><tr><td colspan="' + ((SIS.me.todasAsociaciones ? 1 : 0) + (agr !== 'mes' ? 2 : 1)) + '">Total</td><td class="num">' + num(t.kg) + '</td><td class="num">$ ' + num(t.valor, 0) + '</td><td class="num">' + num(t.rechazo) + '</td><td class="num">' + num(t.nosui) + '</td></tr></tfoot></table>' : '<p class="muted" style="padding:10px;">Sin datos en ese rango.</p>';
     };
     var cargar = function(){
-      var q = '?desde=' + $('rsDesde').value + '&hasta=' + $('rsHasta').value + ($('rsCentro') && $('rsCentro').value ? '&id_centro=' + $('rsCentro').value : '');
+      var q = '?desde=' + $('rsDesde').value + '&hasta=' + $('rsHasta').value + ($('rsCentro') && $('rsCentro').value ? '&id_centro=' + $('rsCentro').value : '') + ($('rsTipo').value ? '&indeterminada=1' : '');
       api('/resumen-masas' + q).then(function(r){ if(!r.ok) return setMsg('rsMsg', r.data.error, 'err'); setMsg('rsMsg', ''); datos = r.data; pintar(); });
     };
-    $('rsVer').onclick = cargar; $('rsAgr').onchange = pintar;
+    $('rsVer').onclick = cargar; $('rsAgr').onchange = pintar; $('rsTipo').onchange = cargar;
     $('rsCsv').onclick = function(){
       exportarCsv([{ label: 'Asociación', get: function(g){ return g.asociacion; } }, { label: 'Mes', get: function(g){ return g.mes; } }, { label: $('rsAgr').value, get: function(g){ return g.nombre; } },
         { label: 'Cantidad (kg)', get: function(g){ return g.kg.toFixed(2).replace('.', ','); } }, { label: 'Valor total', get: function(g){ return g.valor.toFixed(2).replace('.', ','); } },
-        { label: 'Rechazo (kg)', get: function(g){ return g.rechazo.toFixed(2).replace('.', ','); } }, { label: 'No SUI (kg)', get: function(g){ return g.nosui.toFixed(2).replace('.', ','); } }], vista, 'resumen_masas.csv');
+        { label: 'Rechazo (kg)', get: function(g){ return g.rechazo.toFixed(2).replace('.', ','); } }, { label: 'No SUI (kg)', get: function(g){ return g.nosui.toFixed(2).replace('.', ','); } }], vista, ($('rsTipo').value ? 'compras_persona_indeterminada.csv' : 'resumen_masas.csv'));
     };
     cargar();
   };

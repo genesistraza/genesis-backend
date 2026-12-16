@@ -309,7 +309,7 @@ router.post('/empresas/:id/traer-recicladores', asyncRoute(async (req, res) => {
             COALESCE(NULLIF(trim(substr(trim(r.nombre_completo), length(split_part(trim(r.nombre_completo), ' ', 1)) + 1)), ''), '-'),
             r.fecha_nacimiento, r.telefono, r.direccion, 'Activo', $3
      FROM tz_recicladores r JOIN tz_centros c ON c.id = r.id_centro AND c.modulo = 'sistema' AND c.association_id = $2
-     WHERE COALESCE(r.nro_documento, '') <> ''
+     WHERE COALESCE(r.nro_documento, '') <> '' AND NOT r.es_indeterminado
      ON CONFLICT (id_empresa, tipo, tipo_doc, nro_doc) DO NOTHING`, [emp.id, emp.association_id, req.user.id]);
   await logActivity(req.user.id, 'salud_recicladores_traidos', { id: emp.id, filas: r.rowCount }, req.ip);
   res.json({ agregados: r.rowCount });
@@ -355,7 +355,7 @@ async function calcularLiquidacion(idEmpresa, periodo) {
        FROM tz_formulario_balance_masas bm
        JOIN tz_recicladores r ON r.id = bm.id_reciclador
        JOIN tz_centros c ON c.id = bm.id_centro AND c.modulo = 'sistema' AND c.association_id = $1
-       WHERE bm.fecha BETWEEN $2 AND $3 GROUP BY 1`, [emp.association_id, ini, fin])).rows
+       WHERE bm.fecha BETWEEN $2 AND $3 AND NOT r.es_indeterminado GROUP BY 1`, [emp.association_id, ini, fin])).rows
       .forEach((x) => { ingresos[x.doc] = x; });
     (await pool.query(
       `SELECT DISTINCT regexp_replace(r.nro_documento, '[^0-9A-Za-z]', '', 'g') AS doc FROM tz_recicladores r

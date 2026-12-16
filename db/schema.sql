@@ -1510,3 +1510,8 @@ ALTER TABLE ss_enlaces ADD COLUMN IF NOT EXISTS pedido_nuevo_en TIMESTAMP;
 -- dentro de 303 PET). NULL = material global del SUI. Al SUI se reporta cod_tipo_material_padre.
 ALTER TABLE tz_tipos_material ADD COLUMN IF NOT EXISTS id_centro INT REFERENCES tz_centros(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS tz_tipos_material_centro_idx ON tz_tipos_material (id_centro);
+
+-- Persona indeterminada: un "reciclador" por asociacion para compras a personas que no hacen parte de la
+-- prestacion del servicio. Sus compras van completas como No SUI y salen solo en su reporte aparte
+-- (no en el balance de masas, el panel ni el CSV del validador).
+ALTER TABLE tz_recicladores ADD COLUMN IF NOT EXISTS es_indeterminado BOOLEAN NOT NULL DEFAULT FALSE;

@@ -15,6 +15,7 @@ const FUENTE = `(
   LEFT JOIN tz_recicladores r ON r.id = bm.id_reciclador
   LEFT JOIN tz_tipos_material tm ON tm.id = bm.id_tipo_material
   LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
+  WHERE NOT COALESCE(r.es_indeterminado, FALSE) -- persona indeterminada: reporte aparte
 ) src`;
 
 // Traduce (period, value) a una condicion SQL y a la granularidad con la que se debe agrupar
@@ -143,7 +144,7 @@ async function getRecicladoresConPagoMes(associationId, month) {
          SELECT id, documento_numero, nombre_completo, 1 AS orden FROM recicladores WHERE association_id = $1
          UNION ALL
          SELECT t.id, t.nro_documento, t.nombre_completo, 2 FROM tz_recicladores t
-         JOIN tz_centros c ON c.id = t.id_centro AND c.modulo = 'sistema' AND c.association_id = $1
+         JOIN tz_centros c ON c.id = t.id_centro AND c.modulo = 'sistema' AND c.association_id = $1 WHERE NOT t.es_indeterminado
        ) u ORDER BY documento_numero, orden
      ) r
      LEFT JOIN (

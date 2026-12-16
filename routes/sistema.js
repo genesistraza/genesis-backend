@@ -213,6 +213,10 @@ router.get('/menu', guard(async (req, res) => {
 // Condicion ($1 = arreglo de ids de centro) que acota una entidad a esos centros, o null si es global.
 function condCentros(key, entity) {
   if (key === 'centros') return 't.id = ANY($1::int[])';
+  // La persona indeterminada no es un reciclador de verdad: no sale en listas ni en caracterizacion.
+  if (key === 'recicladores') return 't.id_centro = ANY($1::int[]) AND NOT t.es_indeterminado';
+  // Sus compras van en su reporte aparte, no en el balance de masas.
+  if (key === 'balance_masas') return 't.id_centro = ANY($1::int[]) AND COALESCE(t.id_reciclador, 0) NOT IN (SELECT id FROM tz_recicladores WHERE es_indeterminado)';
   if (entity.fields.some((f) => f.name === 'id_centro')) return 't.id_centro = ANY($1::int[])';
   if (key === 'microrrutas_detalle') return 't.id_formulario_microrruta IN (SELECT id FROM tz_formulario_microrrutas WHERE id_centro = ANY($1::int[]))';
   if (key === 'seguridad_social') return 't.id_reciclador IN (SELECT id FROM tz_recicladores WHERE id_centro = ANY($1::int[]))';
@@ -623,8 +627,8 @@ router.delete('/materiales-propios/:id', exigirAccion('precios_material', 'edita
 router.get('/bm/contexto', exigir('balance_masas'), guard(async (req, res) => {
   const rec = await pool.query(
     `SELECT r.id, r.id_centro, c.desc_centro AS id_centro_label, r.nombre_completo, r.nro_documento, r.tipo_de_vehiculo, r.placa,
-            COALESCE(c.pct_rechazo_estimado, 0)::float AS pct_rechazo
-     FROM tz_recicladores r JOIN tz_centros c ON c.id = r.id_centro WHERE r.id_centro = ANY($1::int[]) ORDER BY r.nombre_completo`, [req.sis.idsCentros]);
+            COALESCE(c.pct_rechazo_estimado, 0)::float AS pct_rechazo, r.es_indeterminado
+     FROM tz_recicladores r JOIN tz_centros c ON c.id = r.id_centro WHERE r.id_centro = ANY($1::int[]) ORDER BY r.es_indeterminado, r.nombre_completo`, [req.sis.idsCentros]);
   // Materiales del SUI + los propios de cada asociacion (id_centro: el formulario muestra solo los del reciclador elegido).
   const mat = await pool.query(`SELECT id, cod_tipo_material, desc_tipo_material, desc_familia, secuencia_orden, id_centro FROM tz_tipos_material
     WHERE id_centro IS NULL OR id_centro = ANY($1::int[]) ORDER BY secuencia_orden, id_centro NULLS FIRST, desc_tipo_material`, [req.sis.idsCentros]);
@@ -633,6 +637,28 @@ router.get('/bm/contexto', exigir('balance_masas'), guard(async (req, res) => {
   const precios = {};
   pr.rows.forEach((p) => { (precios[p.id_centro] = precios[p.id_centro] || {})[p.id_tipo_material] = p.precio; });
   res.json({ recicladores: rec.rows, materiales: mat.rows, precios });
+}));
+
+// POST /sistema/bm/indeterminado {id_centro} -> la "Persona indeterminada" de esa asociacion (se crea la
+// primera vez). Para compras a personas que no hacen parte de la prestacion del servicio: van completas
+// como No SUI y salen solo en su reporte aparte (Resumen formulario masas > Persona indeterminada).
+router.post('/bm/indeterminado', exigir('balance_masas'), guard(async (req, res) => {
+  const idCentro = req.body && req.body.id_centro ? Number(req.body.id_centro) : (req.sis.idsCentros.length === 1 ? req.sis.idsCentros[0] : null);
+  if (!idCentro || !req.sis.idsCentros.includes(idCentro)) return res.status(400).json({ error: 'Elige la asociación.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(7311, $1)', [idCentro]);
+    let r = (await client.query('SELECT id FROM tz_recicladores WHERE id_centro = $1 AND es_indeterminado LIMIT 1', [idCentro])).rows[0];
+    if (!r) r = (await client.query(`INSERT INTO tz_recicladores (id_centro, nombre_completo, nro_documento, estado, es_indeterminado)
+      VALUES ($1, 'PERSONA INDETERMINADA', 'INDETERMINADA', 'Activo', TRUE) RETURNING id`, [idCentro])).rows[0];
+    await client.query('COMMIT');
+    const out = await pool.query(
+      `SELECT r.id, r.id_centro, c.desc_centro AS id_centro_label, r.nombre_completo, r.nro_documento, r.tipo_de_vehiculo, r.placa,
+              COALESCE(c.pct_rechazo_estimado, 0)::float AS pct_rechazo, r.es_indeterminado
+       FROM tz_recicladores r JOIN tz_centros c ON c.id = r.id_centro WHERE r.id = $1`, [r.id]);
+    res.json(out.rows[0]);
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 
 async function recicladorVisible(req, id) {
@@ -1040,6 +1066,7 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
      LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
      LEFT JOIN tz_numacros nm ON nm.id = bm.id_numacro
      WHERE bm.id_centro = ANY($1::int[]) AND bm.fecha BETWEEN $2 AND $3 AND COALESCE(bm.cantidad, 0) > 0
+       AND NOT COALESCE(r.es_indeterminado, FALSE) -- persona indeterminada: reporte aparte, no va al SUI
        AND ($4::int[] IS NULL OR bm.id_bodega = ANY($4::int[]))
      ORDER BY bm.fecha, r.nombre_completo, tm.secuencia_orden, bm.id LIMIT 20000`,
     [ids, desde, hasta, req.sis.ecas]);
@@ -1057,7 +1084,7 @@ router.get('/validador/opciones', exigir('validador_bm'), guard(async (req, res)
   const [ecas, numacros, recicladores, materiales] = await Promise.all([
     pool.query('SELECT id, id_centro, cod_bodega, desc_bodega FROM tz_bodegas WHERE id_centro = ANY($1::int[]) AND ($2::int[] IS NULL OR id = ANY($2::int[])) ORDER BY cod_bodega', [ids, req.sis.ecas]),
     pool.query('SELECT id, id_centro, cod_numacro FROM tz_numacros WHERE id_centro = ANY($1::int[]) ORDER BY cod_numacro', [ids]),
-    pool.query('SELECT id, id_centro, nro_documento, nombre_completo FROM tz_recicladores WHERE id_centro = ANY($1::int[]) ORDER BY nombre_completo', [ids]),
+    pool.query('SELECT id, id_centro, nro_documento, nombre_completo FROM tz_recicladores WHERE id_centro = ANY($1::int[]) AND NOT es_indeterminado ORDER BY nombre_completo', [ids]),
     pool.query(`SELECT id, cod_tipo_material, desc_tipo_material,
                 COALESCE(cod_tipo_material_padre, CASE WHEN length(cod_tipo_material) = 4 THEN left(cod_tipo_material, 3) ELSE cod_tipo_material END) AS cod_padre
                 , id_centro FROM tz_tipos_material WHERE id_centro IS NULL OR id_centro = ANY($1::int[]) ORDER BY secuencia_orden, cod_tipo_material`, [ids])
@@ -1129,9 +1156,10 @@ router.get('/resumen-masas', exigir('resumen_masas'), guard(async (req, res) => 
             round(sum(bm.cantidad_rechazo), 2) AS rechazo, round(sum(bm.cantidad_nosui), 2) AS nosui,
             count(DISTINCT bm.id_reciclador)::int AS recicladores
      FROM tz_formulario_balance_masas bm JOIN tz_centros c ON c.id = bm.id_centro
+     JOIN tz_recicladores r ON r.id = bm.id_reciclador AND r.es_indeterminado = $4
      LEFT JOIN tz_tipos_material tm ON tm.id = bm.id_tipo_material
      WHERE bm.id_centro = ANY($1::int[]) AND bm.fecha BETWEEN $2 AND $3
-     GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 5 DESC`, [ids, desde, hasta]);
+     GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 5 DESC`, [ids, desde, hasta, req.query.indeterminada === '1']);
   res.json(r.rows);
 }));
 
@@ -1140,10 +1168,10 @@ router.get('/dashboard', exigir('dashboard'), guard(async (req, res) => {
   const hoy = todayCO();
   const r = await pool.query(
     `SELECT c.id, c.desc_centro, c.link_dashboard,
-            (SELECT count(*) FROM tz_recicladores r WHERE r.id_centro = c.id)::int AS recicladores,
-            (SELECT round(COALESCE(sum(cantidad), 0), 2) FROM tz_formulario_balance_masas b WHERE b.id_centro = c.id AND to_char(b.fecha, 'YYYY-MM') = $2) AS kg_mes,
-            (SELECT round(COALESCE(sum(cantidad * valor), 0), 2) FROM tz_formulario_balance_masas b WHERE b.id_centro = c.id AND to_char(b.fecha, 'YYYY-MM') = $2) AS valor_mes,
-            (SELECT count(DISTINCT fecha)::int FROM tz_formulario_balance_masas b WHERE b.id_centro = c.id AND to_char(b.fecha, 'YYYY-MM') = $2) AS dias_mes
+            (SELECT count(*) FROM tz_recicladores r WHERE r.id_centro = c.id AND NOT r.es_indeterminado)::int AS recicladores,
+            (SELECT round(COALESCE(sum(cantidad), 0), 2) FROM tz_formulario_balance_masas b WHERE b.id_centro = c.id AND COALESCE(b.id_reciclador, 0) NOT IN (SELECT id FROM tz_recicladores WHERE es_indeterminado) AND to_char(b.fecha, 'YYYY-MM') = $2) AS kg_mes,
+            (SELECT round(COALESCE(sum(cantidad * valor), 0), 2) FROM tz_formulario_balance_masas b WHERE b.id_centro = c.id AND COALESCE(b.id_reciclador, 0) NOT IN (SELECT id FROM tz_recicladores WHERE es_indeterminado) AND to_char(b.fecha, 'YYYY-MM') = $2) AS valor_mes,
+            (SELECT count(DISTINCT fecha)::int FROM tz_formulario_balance_masas b WHERE b.id_centro = c.id AND COALESCE(b.id_reciclador, 0) NOT IN (SELECT id FROM tz_recicladores WHERE es_indeterminado) AND to_char(b.fecha, 'YYYY-MM') = $2) AS dias_mes
      FROM tz_centros c WHERE c.id = ANY($1::int[]) ORDER BY c.desc_centro`, [req.sis.idsCentros, hoy.slice(0, 7)]);
   res.json({ mes: hoy.slice(0, 7), asociaciones: r.rows });
 }));

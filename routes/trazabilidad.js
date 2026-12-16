@@ -864,8 +864,9 @@ async function validateBalanceDia(body) {
   if (b.fecha > todayCO()) return { errors: ['No se puede registrar material con fecha futura.'] };
   if (b.fecha < '2000-01-01') return { errors: ['La fecha es demasiado antigua.'] };
 
-  const rec = await pool.query('SELECT id_centro FROM tz_recicladores WHERE id = $1', [idReciclador]);
+  const rec = await pool.query('SELECT id_centro, es_indeterminado FROM tz_recicladores WHERE id = $1', [idReciclador]);
   if (!rec.rows[0]) return { errors: ['El reciclador no existe.'] };
+  const indeterminado = rec.rows[0].es_indeterminado;
   if (rec.rows[0].id_centro !== idCentro) return { errors: ['El reciclador no pertenece a ese centro.'] };
 
   const opcionales = {};
@@ -928,6 +929,8 @@ async function validateBalanceDia(body) {
       cantidad_rechazo: num(m.cantidad_rechazo, 'Cantidad rechazo'), cantidad_nosui: num(m.cantidad_nosui, 'Cantidad no SUI'),
       // Rechazo estimado (porcentaje fijo de la asociacion cuando no se escribio): queda marcado.
       rechazo_estimado: m.rechazo_estimado === true };
+    // Persona indeterminada (no hace parte de la prestacion): todo lo comprado es No SUI.
+    if (indeterminado) row.cantidad_nosui = row.cantidad;
     if (!(row.cantidad || row.valor || row.cantidad_rechazo || row.cantidad_nosui)) return; // fila vacia de la grilla
     const rowErrors = [];
     CROSS.balance_masas(row, rowErrors);
@@ -1082,7 +1085,7 @@ router.get('/balance-masas-export', guard(async (req, res) => {
   if (!isValidYmd(desde) || !isValidYmd(hasta)) return res.status(400).json({ error: 'Las fechas no son válidas.' });
   if (desde > hasta) return res.status(400).json({ error: 'La fecha "desde" no puede ser posterior a "hasta".' });
   const params = [desde, hasta];
-  let where = 'bm.fecha BETWEEN $1 AND $2';
+  let where = 'bm.fecha BETWEEN $1 AND $2 AND NOT COALESCE(r.es_indeterminado, FALSE)';
   if (id_centro) {
     const idc = parseId(id_centro);
     if (!idc) return res.status(400).json({ error: 'id_centro inválido.' });
@@ -1189,7 +1192,7 @@ router.get('/planillas-recepcion', guard(async (req, res) => {
      LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
      LEFT JOIN tz_macrorrutas mr ON mr.id = bm.id_macrorruta
      LEFT JOIN tz_tipos_material tm ON tm.id = bm.id_tipo_material
-     WHERE bm.id_centro = $1 AND bm.fecha BETWEEN $2 AND $3${recFilter}
+     WHERE bm.id_centro = $1 AND bm.fecha BETWEEN $2 AND $3 AND NOT r.es_indeterminado${recFilter}
      ORDER BY r.nombre_completo, tm.secuencia_orden`,
     params
   );
@@ -1303,6 +1306,8 @@ router.get('/:entity', guard(async (req, res) => {
 // Condicion SQL ($1 = id del centro) que acota una entidad a un centro, o null si no depende de uno.
 function centroCondition(key, entity) {
   if (key === 'centros') return 't.id = $1';
+  if (key === 'recicladores') return 't.id_centro = $1 AND NOT t.es_indeterminado';
+  if (key === 'balance_masas') return 't.id_centro = $1 AND COALESCE(t.id_reciclador, 0) NOT IN (SELECT id FROM tz_recicladores WHERE es_indeterminado)';
   if (entity.fields.some((f) => f.name === 'id_centro')) return 't.id_centro = $1';
   if (key === 'seguridad_social') return 't.id_reciclador IN (SELECT id FROM tz_recicladores WHERE id_centro = $1)';
   if (key === 'microrrutas_detalle') return 't.id_formulario_microrruta IN (SELECT id FROM tz_formulario_microrrutas WHERE id_centro = $1)';
@@ -1404,7 +1409,7 @@ router.delete('/:entity/:id', guard(async (req, res) => {
   // se permite cuando ya no tiene recicladores ni balance de masas.
   if (req.params.entity === 'centros') {
     const dep = await pool.query(
-      `SELECT (SELECT count(*) FROM tz_recicladores WHERE id_centro = $1)::int AS recicladores,
+      `SELECT (SELECT count(*) FROM tz_recicladores WHERE id_centro = $1 AND NOT es_indeterminado)::int AS recicladores,
               (SELECT count(*) FROM tz_formulario_balance_masas WHERE id_centro = $1)::int AS balance`, [id]);
     const d = dep.rows[0];
     if (d.recicladores || d.balance) {

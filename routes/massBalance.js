@@ -32,7 +32,7 @@ router.get('/recicladores', requireAuth, requireActiveSubscription, asyncRoute(a
 router.get('/recicladores-estado', requireAuth, requireActiveSubscription, asyncRoute(async (req, res) => {
   const r = await pool.query(
     `SELECT r.nro_documento AS documento, r.estado FROM tz_recicladores r
-     JOIN tz_centros c ON c.id = r.id_centro AND c.association_id = $1 WHERE r.nro_documento IS NOT NULL`, [req.user.associationId]);
+     JOIN tz_centros c ON c.id = r.id_centro AND c.association_id = $1 WHERE r.nro_documento IS NOT NULL AND NOT r.es_indeterminado`, [req.user.associationId]);
   res.json(r.rows);
 }));
 
