@@ -1280,6 +1280,7 @@
       (SIS.me.todasAsociaciones ? '<select id="vlCentro">' + SIS.me.centros.map(function(c){ return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join('') + '</select>' : '') +
       '<span class="muted">Fecha inicial</span><input type="date" id="vlDesde" value="' + hoy.slice(0, 8) + '01"><span class="muted">Fecha final</span><input type="date" id="vlHasta" value="' + hoy + '"><button class="b pri" id="vlVer">Ver</button>' +
       '<span class="spacer"></span>' + '<button class="b nar" id="vlCsv" disabled>' + ic('excel') + ' Descargar CSV para el validador</button>' +
+      B('vlNoSui', ic('excel') + ' Descargar No SUI (Excel)', 'Control de las compras a persona indeterminada del periodo. No se suben al SUI.') +
       B('vlHoja', ic('excel') + ' Descargar Excel', 'Las 19 columnas en Excel (.xlsx)') + '</div>' + ayuda('validador_bm') +
       '<div class="xl-tools" style="display:none">' +
         '<input id="vlBuscar" placeholder="Buscar en la hoja (Ctrl+F)" style="width:190px;">' +
@@ -1785,15 +1786,27 @@
     };
     var pedirCarga = function(){ if(modificadas().length && !confirm('Tienes cambios sin guardar. ¿Volver a cargar y perderlos?')) return; cargar(); };
     $('vlVer').onclick = pedirCarga;
-    $('vlCsv').onclick = function(){
+    // Mismo formato del CSV del validador, para cualquier lista de filas (las normales o las No SUI).
+    var csvValidador = function(lista, nombre){
       var sui = VAL_COLS.filter(function(c){ return !c.ctl; });
       // Igual al archivo del sistema original (SheetJS + MySQL FORMAT): BOM UTF-8, ";" entre columnas,
       // salto de linea \n sin linea final, miles con "." y decimales con "," (FORMAT(x,4) -> 1.234,5678),
       // y comillas solo si el valor trae ; o comillas. Siempre con lo guardado (todas las filas, sin filtros).
       var dec = function(v, n){ var p = Number(v).toFixed(n).split('.'); return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1]; };
       var cel = function(c, x){ var v = valorVal(c, x); v = c.dec ? dec(v, c.dec) : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-      var txt = [sui.map(function(c){ return c.t; }).join(';')].concat(filas.map(function(f){ return sui.map(function(c){ return cel(c, f.orig); }).join(';'); })).join('\n');
-      descargar('﻿' + txt, 'formulario_de_masas_' + $('vlDesde').value + '_a_' + $('vlHasta').value + '.csv');
+      var txt = [sui.map(function(c){ return c.t; }).join(';')].concat(lista.map(function(x){ return sui.map(function(c){ return cel(c, x); }).join(';'); })).join('\n');
+      descargar('﻿' + txt, nombre);
+    };
+    $('vlCsv').onclick = function(){ csvValidador(filas.map(function(f){ return f.orig; }), 'formulario_de_masas_' + $('vlDesde').value + '_a_' + $('vlHasta').value + '.csv'); };
+    $('vlNoSui').onclick = function(){
+      var d = $('vlDesde').value, h = $('vlHasta').value; if(!d || !h || d > h) return setMsg('vlMsg', 'Revisa las fechas inicial y final.', 'err');
+      api('/validador/balance?nosui=1&desde=' + d + '&hasta=' + h + ($('vlCentro') ? '&id_centro=' + $('vlCentro').value : '')).then(function(r){
+        if(!r.ok) return setMsg('vlMsg', r.data.error || 'No se pudo descargar.', 'err');
+        if(!r.data.length) return setMsg('vlMsg', 'No hay compras No SUI (persona indeterminada) en esas fechas.', 'err');
+        // Excel de control (no se sube al SUI): las 19 columnas, con nombre y material.
+        exportarCsv(VAL_COLS.map(function(c){ return { label: c.t, get: function(x){ var v = valorVal(c, x); return c.dec ? (v === '' ? '' : Number(v).toFixed(c.dec).replace('.', ',')) : v; } }; }),
+          r.data, 'control_NO_SUI_persona_indeterminada_' + d + '_a_' + h + '.csv');
+      });
     };
     cargar();
   };

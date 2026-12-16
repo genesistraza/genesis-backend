@@ -1066,10 +1066,11 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
      LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
      LEFT JOIN tz_numacros nm ON nm.id = bm.id_numacro
      WHERE bm.id_centro = ANY($1::int[]) AND bm.fecha BETWEEN $2 AND $3 AND COALESCE(bm.cantidad, 0) > 0
-       AND NOT COALESCE(r.es_indeterminado, FALSE) -- persona indeterminada: reporte aparte, no va al SUI
+       -- Persona indeterminada: no va al SUI; sale solo en la descarga "No SUI" (?nosui=1).
+       AND COALESCE(r.es_indeterminado, FALSE) = $5
        AND ($4::int[] IS NULL OR bm.id_bodega = ANY($4::int[]))
      ORDER BY bm.fecha, r.nombre_completo, tm.secuencia_orden, bm.id LIMIT 20000`,
-    [ids, desde, hasta, req.sis.ecas]);
+    [ids, desde, hasta, req.sis.ecas, req.query.nosui === '1']);
   res.json(r.rows);
 }));
 
