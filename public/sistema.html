@@ -238,7 +238,7 @@
     importar: '1) Elige el tipo de archivo · 2) Descarga la plantilla · 3) Llénala en Excel · 4) Súbela con "Importar". Las filas con errores no entran y se listan abajo.',
     documentos_asociaciones: 'Sube cada documento de la asociación con su fecha de vencimiento. El estado avisa cuando está por vencer o vencido.',
     documentos_referencia: 'Normas, formatos y documentos de consulta para todas las asociaciones.',
-    validador_bm: 'Revisa y corrige como en Excel (doble clic o escribir encima, Ctrl+C/Ctrl+V, ▾ para filtrar y ordenar), guarda y descarga el CSV del SUI. Azules = van al CSV; grises = control; amarillo = sin guardar.',
+    validador_bm: 'Revisa el balance de masas del periodo y descarga el CSV para el validador del SUI o el Excel. Columnas azules = van al CSV; grises = solo control.',
     resumen_masas: 'Elige el rango de fechas y "Ver" para sumar el material recibido por mes, material o familia.',
     colaboradores: 'Personas que entran al sistema. Crea el usuario, asígnale perfil y asociación; para bloquearlo, ponlo en "Bloqueado" con un mensaje.',
     perfiles: 'Cada perfil define qué opciones del menú ve el usuario. Usa "Opciones" para marcarlas.',
@@ -1256,14 +1256,14 @@
 
   PANTALLAS.validador_bm = function(main){
     var hoy = SIS.me.hoy || gtTodayCO();
-    var puedeEditar = puedeAcc('balance_masas', 'editar');
+    var puedeEditar = false; // solo revisar: se corrige en el Formulario Balance de Masas
     var B = function(id, txt, tit){ return '<button type="button" class="b" id="' + id + '" title="' + esc(tit) + '">' + txt + '</button>'; };
     main.innerHTML = '<div class="sis-panel"><div class="sis-bar"><h2>' + ic('excel') + ' Descarga para validador</h2>' +
       (SIS.me.todasAsociaciones ? '<select id="vlCentro">' + SIS.me.centros.map(function(c){ return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join('') + '</select>' : '') +
       '<span class="muted">Fecha inicial</span><input type="date" id="vlDesde" value="' + hoy.slice(0, 8) + '01"><span class="muted">Fecha final</span><input type="date" id="vlHasta" value="' + hoy + '"><button class="b pri" id="vlVer">Ver</button>' +
-      '<span class="spacer"></span>' + B('vlHoja', ic('excel') + ' Exportar hoja', 'Las 19 columnas de las filas visibles (para revisar en Excel)') +
-      '<button class="b nar" id="vlCsv" disabled>' + ic('excel') + ' Descargar CSV para el validador</button></div>' + ayuda('validador_bm') +
-      '<div class="xl-tools">' +
+      '<span class="spacer"></span>' + '<button class="b nar" id="vlCsv" disabled>' + ic('excel') + ' Descargar CSV para el validador</button>' +
+      B('vlHoja', ic('excel') + ' Descargar Excel', 'Las 19 columnas en Excel (.xlsx)') + '</div>' + ayuda('validador_bm') +
+      '<div class="xl-tools" style="display:none">' +
         '<input id="vlBuscar" placeholder="Buscar en la hoja (Ctrl+F)" style="width:190px;">' +
         '<label><input type="checkbox" id="vlSoloMod"> Solo modificadas</label><label><input type="checkbox" id="vlSoloFalta"> Solo con faltantes</label>' +
         B('vlSinFiltros', 'Quitar filtros', 'Quita la búsqueda, los filtros y el orden') + '<span class="xl-sep"></span>' +
@@ -1471,7 +1471,7 @@
       paso.forEach(function(p){ p.f.x[p.k] = p[campo]; derivar(p.f); });
       hacia.push(paso); refrescar(paso);
     };
-    var noEditable = function(){ aviso(puedeEditar ? 'Esa columna no se edita: es fija o se calcula sola.' : 'Tu usuario no puede modificar el balance de masas.', 'err'); };
+    var noEditable = function(){ aviso('Aquí solo se revisa. Para corregir, usa el Formulario Balance de Masas.', 'err'); };
     var cerrarEditor = function(guardar){
       if(!editor) return;
       var e = editor; editor = null;
