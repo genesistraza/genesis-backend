@@ -1047,17 +1047,29 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
     if (!ids.includes(n)) return res.status(403).json({ error: 'No tienes acceso a esa asociación.' });
     ids = [n];
   }
+  // SUI: solo lo que se reporta = kilos - No SUI (si trajo 30 y 25 son No SUI, al SUI van 5).
+  // No SUI (?nosui=1): el control de lo que NO se sube = las compras a persona indeterminada completas
+  // + la parte No SUI de cada compra de los recicladores.
+  const nosui = req.query.nosui === '1';
   const r = await pool.query(
-    `SELECT bm.id, bm.id_centro, bm.id_bodega, bm.id_numacro, bm.id_reciclador, bm.id_tipo_material, ROUND(COALESCE(bm.cantidad, 0), 2)::float AS cantidad, ROUND(COALESCE(bm.valor, 0), 2)::float AS valor,
+    `SELECT x.*, ROUND(x.kg, 2)::float AS cantidad, ROUND(x.kg / 1000.0, 4)::float AS toneladas,
+            ROUND(x.valor::numeric * x.kg, 2)::float AS valor_total,
+            ROUND(x.rech / 1000.0, 4)::float AS toneladas_rechazo, ROUND(x.rech, 2)::float AS cantidad_rechazo
+     FROM (
+     SELECT bm.id, bm.id_centro, bm.id_bodega, bm.id_numacro, bm.id_reciclador, bm.id_tipo_material, ROUND(COALESCE(bm.valor, 0), 2)::float AS valor,
+            CASE WHEN NOT $5::boolean THEN COALESCE(bm.cantidad, 0) - COALESCE(bm.cantidad_nosui, 0)
+                 WHEN COALESCE(r.es_indeterminado, FALSE) THEN COALESCE(bm.cantidad, 0) ELSE COALESCE(bm.cantidad_nosui, 0) END AS kg,
+            CASE WHEN NOT $5::boolean OR COALESCE(r.es_indeterminado, FALSE) THEN COALESCE(bm.cantidad_rechazo, 0) ELSE 0 END AS rech,
             bm.fecha, b.cod_bodega AS nueca, nm.cod_numacro AS numacro,
             ((EXTRACT(DAY FROM bm.fecha)::int - 1 + EXTRACT(DOW FROM date_trunc('month', bm.fecha))::int) / 7) + 1 AS semana,
-            r.nro_documento, ROUND(bm.cantidad / 1000.0, 4)::float AS toneladas,
+            r.nro_documento,
             COALESCE(tm.cod_tipo_material_padre, CASE WHEN length(tm.cod_tipo_material) = 4 THEN left(tm.cod_tipo_material, 3) ELSE tm.cod_tipo_material END) AS tipo_material,
-            ROUND(COALESCE(bm.cantidad_rechazo, 0) / 1000.0, 4)::float AS toneladas_rechazo, bm.rechazo_estimado,
+            bm.rechazo_estimado,
             c.desc_centro AS asociacion, r.nombre_completo,
             COALESCE(tm.desc_tipo_material_padre, p.desc_tipo_material, tm.desc_tipo_material) AS material,
-            ROUND(COALESCE(bm.valor, 0), 2)::float AS valor_kilogramo, ROUND(COALESCE(bm.valor, 0) * COALESCE(bm.cantidad, 0), 2)::float AS valor_total,
-            ROUND(COALESCE(bm.cantidad_rechazo, 0), 2)::float AS cantidad_rechazo, ROUND(COALESCE(bm.cantidad_nosui, 0), 2)::float AS cantidad_nosui
+            ROUND(COALESCE(bm.valor, 0), 2)::float AS valor_kilogramo,
+            ROUND(COALESCE(bm.cantidad, 0), 2)::float AS cantidad_recibida, ROUND(COALESCE(bm.cantidad_nosui, 0), 2)::float AS cantidad_nosui,
+            r.nombre_completo AS _orden_nombre, tm.secuencia_orden AS _orden_mat
      FROM tz_formulario_balance_masas bm
      JOIN tz_centros c ON c.id = bm.id_centro
      LEFT JOIN tz_recicladores r ON r.id = bm.id_reciclador
@@ -1066,11 +1078,13 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
      LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
      LEFT JOIN tz_numacros nm ON nm.id = bm.id_numacro
      WHERE bm.id_centro = ANY($1::int[]) AND bm.fecha BETWEEN $2 AND $3 AND COALESCE(bm.cantidad, 0) > 0
-       -- Persona indeterminada: no va al SUI; sale solo en la descarga "No SUI" (?nosui=1).
-       AND COALESCE(r.es_indeterminado, FALSE) = $5
+       -- Persona indeterminada: nunca va al SUI; sale completa en la descarga No SUI.
+       AND ($5::boolean OR NOT COALESCE(r.es_indeterminado, FALSE))
        AND ($4::int[] IS NULL OR bm.id_bodega = ANY($4::int[]))
-     ORDER BY bm.fecha, r.nombre_completo, tm.secuencia_orden, bm.id LIMIT 20000`,
-    [ids, desde, hasta, req.sis.ecas, req.query.nosui === '1']);
+     ) x
+     WHERE x.kg > 0
+     ORDER BY x.fecha, x._orden_nombre, x._orden_mat, x.id LIMIT 20000`,
+    [ids, desde, hasta, req.sis.ecas, nosui]);
   res.json(r.rows);
 }));
 
