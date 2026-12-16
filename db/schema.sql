@@ -1515,3 +1515,6 @@ CREATE INDEX IF NOT EXISTS tz_tipos_material_centro_idx ON tz_tipos_material (id
 -- prestacion del servicio. Sus compras van completas como No SUI y salen solo en su reporte aparte
 -- (no en el balance de masas, el panel ni el CSV del validador).
 ALTER TABLE tz_recicladores ADD COLUMN IF NOT EXISTS es_indeterminado BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Foto de la cara del reciclador (opcional): se ve en Mis Rutas, en la ficha de cada ruta.
+ALTER TABLE tz_recicladores ADD COLUMN IF NOT EXISTS foto_url TEXT;

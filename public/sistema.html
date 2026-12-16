@@ -255,18 +255,19 @@
   function iniciales(n){ return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function(w){ return w.charAt(0); }).join('').toUpperCase(); }
   function avatar(url, nombre, cls){ return url ? '<img class="avatar ' + (cls || '') + '" src="' + esc(url) + '" alt="">' : '<span class="avatar ' + (cls || '') + '">' + esc(iniciales(nombre)) + '</span>'; }
   // Ventana para subir o quitar la foto de una persona.
-  function ventanaFoto(id, nombre, fotoActual, alTerminar){
+  function ventanaFoto(id, nombre, fotoActual, alTerminar, base){
+    base = base || '/usuarios/';
     abrirModal('<h3>Foto de ' + esc(nombre) + '</h3><div style="display:flex;gap:16px;align-items:center;">' + avatar(fotoActual, nombre, 'lg') +
       '<div class="fg" style="flex:1;grid-template-columns:1fr;"><div><label>Foto (JPG, PNG o WEBP, máx. 5 MB). Se recorta cuadrada centrada en la cara.</label><input type="file" id="ftFile" accept="image/jpeg,image/png,image/webp"></div></div></div>' +
       '<p id="ftMsg" class="msg"></p><div class="pie">' + (fotoActual ? '<button class="b rojo" id="ftQuitar">' + ic('borrar') + ' Quitar foto</button>' : '') + '<span style="flex:1"></span><button class="b" onclick="cerrarModal()">Cancelar</button><button class="b pri" id="ftOk">Guardar foto</button></div>');
     $('ftOk').onclick = function(){
       var fl = $('ftFile').files[0]; if(!fl) return setMsg('ftMsg', 'Elige una foto.', 'err');
       var fd = new FormData(); fd.append('file', fl); setMsg('ftMsg', 'Subiendo…');
-      fetch(API_BASE + '/sistema/usuarios/' + id + '/foto', { method: 'POST', headers: { 'Authorization': 'Bearer ' + gtGetToken() }, body: fd })
+      fetch(API_BASE + '/sistema' + base + id + '/foto', { method: 'POST', headers: { 'Authorization': 'Bearer ' + gtGetToken() }, body: fd })
         .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }); })
         .then(function(r){ if(!r.ok) return setMsg('ftMsg', r.data.error || 'No se pudo subir.', 'err'); cerrarModal(); alTerminar(r.data.foto); });
     };
-    if($('ftQuitar')) $('ftQuitar').onclick = function(){ api('/usuarios/' + id + '/foto', { method: 'DELETE' }).then(function(r){ if(r.ok){ cerrarModal(); alTerminar(null); } }); };
+    if($('ftQuitar')) $('ftQuitar').onclick = function(){ api(base + id + '/foto', { method: 'DELETE' }).then(function(r){ if(r.ok){ cerrarModal(); alTerminar(null); } }); };
   }
   function pintarYo(){
     $('sisInfo').innerHTML = '<button type="button" class="yo" id="yoBtn" title="Cambiar mi foto">' + avatar(SIS.me.foto, SIS.me.nombre) + '<span>' + esc(SIS.me.nombre) + ' &nbsp;·&nbsp; <strong>[' + esc(SIS.me.etiqueta) + ']</strong></span></button>';
@@ -500,7 +501,8 @@
     var html = '<table class="t"><thead><tr>' + (acciones ? '<th></th>' : '') + e.fields.map(function(f){ return '<th' + (f.type === 'decimal' || f.type === 'number' ? ' class="num"' : '') + '>' + esc(f.label) + '</th>'; }).join('') + '</tr></thead><tbody>';
     html += filas.slice(0, 2000).map(function(r){
       return '<tr>' + (acciones ? '<td class="acc">' + (e.soloLectura ? '' : (e.acciones && !e.acciones.editar ? '' : '<button class="b sm" data-ed="' + r.id + '" title="Editar">' + ic('editar') + ' Editar</button> ') + (ENT.clave === 'centros' || (e.acciones && !e.acciones.borrar) ? '' : '<button class="b sm rojo" data-del="' + r.id + '" title="Borrar">' + ic('borrar') + '</button>')) +
-        (ENT.extra && ENT.extra.accion ? ' <button class="b sm nar" data-acc="' + r.id + '">' + esc(ENT.extra.accion.label) + '</button>' : '') + '</td>' : '') +
+        (ENT.extra && ENT.extra.accion ? ' <button class="b sm nar" data-acc="' + r.id + '">' + esc(ENT.extra.accion.label) + '</button>' : '') +
+        (ENT.clave === 'recicladores' && !e.soloLectura && !(e.acciones && !e.acciones.editar) ? ' <button class="b sm" data-foto="' + r.id + '" title="Foto de la cara (opcional): se ve en Mis Rutas">' + (r.foto_url ? avatar(r.foto_url, r.nombre_completo, 'sm') : '📷') + ' Foto</button>' : '') + '</td>' : '') +
         e.fields.map(function(f){ var v = celda(f, r); return '<td' + (f.type === 'decimal' || f.type === 'number' ? ' class="num"' : '') + ' title="' + esc(v) + '">' + esc(v) + '</td>'; }).join('') + '</tr>';
     }).join('');
     html += '</tbody></table>' + (filas.length > 2000 ? '<p class="muted" style="padding:6px;">Se muestran 2.000 de ' + filas.length + '. Usa el buscador o exporta.</p>' : '');
@@ -508,6 +510,7 @@
     $('entTabla').innerHTML = html;
     $('entTabla').querySelectorAll('[data-ed]').forEach(function(b){ b.onclick = function(){ formEntidad(ENT.filas.find(function(x){ return String(x.id) === b.getAttribute('data-ed'); })); }; });
     $('entTabla').querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ borrarEntidad(b.getAttribute('data-del')); }; });
+    $('entTabla').querySelectorAll('[data-foto]').forEach(function(b){ b.onclick = function(){ var x = ENT.filas.find(function(y){ return String(y.id) === b.getAttribute('data-foto'); }); ventanaFoto(x.id, x.nombre_completo, x.foto_url, function(u){ x.foto_url = u; pintarEntidad(); }, '/recicladores/'); }; });
     $('entTabla').querySelectorAll('[data-acc]').forEach(function(b){ b.onclick = function(){ ENT.extra.accion.fn(ENT.filas.find(function(x){ return String(x.id) === b.getAttribute('data-acc'); })); }; });
   }
   function formEntidad(row){

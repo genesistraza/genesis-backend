@@ -316,6 +316,7 @@ router.get('/datos/:clave', guard(async (req, res) => {
       joins.push(`LEFT JOIN tz_catalogos ${a} ON ${a}.id = t.${f.name}`);
     }
   });
+  if (key === 'recicladores') cols.push('t.foto_url');
   const cond = condCentros(key, entity);
   let ids = req.sis.idsCentros;
   if (cond && req.query.id_centro) {
@@ -1568,6 +1569,31 @@ router.delete('/usuarios/:id/foto', guard(async (req, res) => {
   const id = parseId(req.params.id);
   if (!id || !(await puedeCambiarFoto(req, id))) return res.status(403).json({ error: 'No puedes cambiar la foto de este usuario.' });
   await pool.query('UPDATE users SET foto_url = NULL WHERE id = $1', [id]);
+  res.json({ message: 'Foto quitada.' });
+}));
+
+// POST/DELETE /sistema/recicladores/:id/foto -> foto de la cara del reciclador (opcional), para Mis Rutas.
+async function recicladorParaFoto(req, res) {
+  if (!puede(req, 'recicladores', 'editar')) { res.status(403).json({ error: 'Tu perfil no puede editar recicladores.' }); return null; }
+  const r = (await pool.query('SELECT id FROM tz_recicladores WHERE id = $1 AND id_centro = ANY($2::int[]) AND NOT es_indeterminado', [parseId(req.params.id), req.sis.idsCentros])).rows[0];
+  if (!r) { res.status(404).json({ error: 'Reciclador no encontrado.' }); return null; }
+  return r;
+}
+router.post('/recicladores/:id/foto', uploadFoto.single('file'), guard(async (req, res) => {
+  const rec = await recicladorParaFoto(req, res); if (!rec) return;
+  if (!req.file || !/^image\/(jpeg|png|webp)$/.test(req.file.mimetype)) return res.status(400).json({ error: 'Sube una foto en JPG, PNG o WEBP (máximo 5 MB).' });
+  const url = await new Promise((resolve, reject) => {
+    const st = cloudinary.uploader.upload_stream({ folder: 'genesis/fotos_recicladores', resource_type: 'image',
+      transformation: [{ width: 300, height: 300, crop: 'fill', gravity: 'face' }] }, (err, r) => (err ? reject(err) : resolve(r.secure_url)));
+    st.end(req.file.buffer);
+  });
+  await pool.query('UPDATE tz_recicladores SET foto_url = $1 WHERE id = $2', [url, rec.id]);
+  await logActivity(req.user.id, 'sistema_foto_reciclador', { id: rec.id }, req.ip);
+  res.json({ foto: url });
+}));
+router.delete('/recicladores/:id/foto', guard(async (req, res) => {
+  const rec = await recicladorParaFoto(req, res); if (!rec) return;
+  await pool.query('UPDATE tz_recicladores SET foto_url = NULL WHERE id = $1', [rec.id]);
   res.json({ message: 'Foto quitada.' });
 }));
 

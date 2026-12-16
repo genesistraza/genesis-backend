@@ -15,6 +15,9 @@
   .routes-check-all{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;white-space:nowrap;}
   .routes-search{border:1px solid var(--border,#ddd);border-radius:8px;padding:8px 12px;font-size:13.5px;min-width:220px;flex:1;max-width:320px;}
   .routes-list{max-height:340px;overflow-y:auto;margin-top:10px;border:1px solid var(--border,#eee);border-radius:10px;}
+  .ruta-foto-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+  .ruta-foto{width:64px;height:64px;object-fit:cover;border-radius:50%;border:3px solid #E6EEF8;flex:0 0 auto;}
+  .routes-foto{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:0 0 auto;}
   .routes-list-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border,#eee);cursor:pointer;font-size:13.5px;}
   .routes-list-item:last-child{border-bottom:none;}
   .routes-list-item:hover{background:var(--bg-soft,#f7f8fa);}
@@ -614,13 +617,17 @@
 
   // Estado (Activo/Inactivo) de cada reciclador de la asociación, por documento (solo números).
   var gtEstadoRec = {};
+  // Foto de la cara de cada reciclador (opcional, se sube en Registro > Recicladores), por documento.
+  var gtFotoRec = {};
+  // Horario de la ruta desde el KML/KMZ: "horario", o "hora_inicio" y "hora_fin".
+  function gtHorario(p){ p = p || {}; if(p.horario) return String(p.horario); if(p.hora_inicio && p.hora_fin) return p.hora_inicio + ' a ' + p.hora_fin; return p.hora_inicio || ''; }
   function gtDocNorm(d){ return String(d == null ? '' : d).replace(/\D/g, ''); }
   function loadRoutesMap(kmlUrl){
     var estadosP = gtApiFetch('/recicladores-estado').then(function(r){ return r.ok ? r.data : []; }).catch(function(){ return []; });
     fetch(kmlUrl)
       .then(function(r){ return r.arrayBuffer(); })
       .then(gtKmlDesdeBytes)
-      .then(function(kmlText){ return estadosP.then(function(est){ est.forEach(function(x){ gtEstadoRec[gtDocNorm(x.documento)] = x.estado; }); return kmlText; }); })
+      .then(function(kmlText){ return estadosP.then(function(est){ est.forEach(function(x){ gtEstadoRec[gtDocNorm(x.documento)] = x.estado; if(x.foto) gtFotoRec[gtDocNorm(x.documento)] = x.foto; }); return kmlText; }); })
       .then(function(kmlText){
         var kmlDom = new DOMParser().parseFromString(kmlText, 'text/xml');
         // Solo carpetas "hoja" (sin subcarpetas), para no dibujar dos veces lo que está anidado.
@@ -687,6 +694,7 @@
                 ['Dirección inicio', p.direccion_inicio],
                 ['Dirección fin', p.direccion_fin],
                 ['Días de operación', p.dias_operacion || p.frecuencia],
+                ['Horario', gtHorario(p)],
                 ['Tipo de vehículo', p.tipo_vehiculo],
                 ['Placa', p.placa],
                 ['Ruta', p.ruta],
@@ -697,9 +705,11 @@
                 ['Distancia recorrida', p.distancia_km_generada ? (p.distancia_km_generada + ' km') : null]
               ].filter(function(r){ return r[1]; });
               if(rows.length){
-                var html = '<strong>' + gtEscRuta(feature.properties.name || label) + '</strong><br>' +
+                var foto = gtFotoRec[gtDocNorm(p.numero_documento || '')];
+                var titulo = '<strong>' + gtEscRuta(feature.properties.name || label) + '</strong>';
+                var html = (foto ? '<div class="ruta-foto-head"><img class="ruta-foto" src="' + gtEscRuta(foto) + '" alt="Foto de ' + gtEscRuta(p.nombre || label) + '">' + titulo + '</div>' : titulo + '<br>') +
                   rows.map(function(r){ return '<strong>' + r[0] + ':</strong> ' + gtEscRuta(r[1]); }).join('<br>');
-                lyr.bindPopup(html);
+                lyr.bindPopup(html, { maxHeight: 260, autoPanPadding: [10, 10] });
               }
               lyr._gtTrazo = trazo(feature); lyr._gtColor = color;
               // Etiqueta "R1"/"R2" sobre la línea (se ve al acercar el mapa).
@@ -727,7 +737,7 @@
           // Reciclador inactivo (según su estado en Recicladores): su ruta queda guardada pero no se muestra por defecto.
           var docCapa = ''; geojson.features.some(function(f){ var d = gtDocNorm((f.properties || {}).numero_documento); if(d) docCapa = d; return !!d; });
           var inactivo = !capa.zona && !!docCapa && /inactiv|retirad|suspend/i.test(gtEstadoRec[docCapa] || '');
-          var entry = { label: label, color: color, layer: layer, bounds: bounds, visible: true, zona: !!capa.zona, inactivo: inactivo, estado: gtEstadoRec[docCapa] || '', searchText: gtNormBusqueda(searchParts.join(' ')) };
+          var entry = { label: label, color: color, layer: layer, bounds: bounds, visible: true, zona: !!capa.zona, inactivo: inactivo, estado: gtEstadoRec[docCapa] || '', foto: gtFotoRec[docCapa] || '', searchText: gtNormBusqueda(searchParts.join(' ')) };
           entry.visible = gtPasaEstado(entry);
           if(entry.visible) layer.addTo(gtMap); // visible por defecto, se puede ocultar desde la lista de abajo
           gtRouteLayers.push(entry);
@@ -769,7 +779,7 @@
       gtRutasDe(entry).forEach(function(l){
         var p = l.feature.properties || {}, n = function(v){ var x = parseFloat(String(v || '').replace(',', '.')); return isNaN(x) ? null : x; };
         filas.push({ 'Reciclador': p.nombre || entry.label, 'N° documento': p.numero_documento || '', 'Estado': entry.estado || (entry.inactivo ? 'Inactivo' : 'Activo'), 'Ruta': p.ruta || '',
-          'Días de operación': p.dias_operacion || p.frecuencia || '', 'Tipo de vehículo': p.tipo_vehiculo || '', 'Placa': p.placa || '',
+          'Días de operación': p.dias_operacion || p.frecuencia || '', 'Horario': gtHorario(p), 'Tipo de vehículo': p.tipo_vehiculo || '', 'Placa': p.placa || '',
           'Localidad': p.localidad || '', 'Barrios': p.barrios || '', 'Dirección inicio': p.direccion_inicio || '', 'Dirección fin': p.direccion_fin || '',
           'Distancia objetivo (km)': n(p.distancia_km_objetivo), 'Distancia recorrida (km)': n(p.distancia_km_generada), 'Recorrido por barrio': p.recorrido_por_barrio || '' });
       });
@@ -777,7 +787,7 @@
     if(!filas.length){ alert('Este mapa no trae datos de rutas para descargar.'); return; }
     var hacer = function(){
       var ws = XLSX.utils.json_to_sheet(filas);
-      ws['!cols'] = [34, 14, 10, 7, 30, 14, 10, 18, 44, 30, 30, 12, 12, 60].map(function(w){ return { wch: w }; });
+      ws['!cols'] = [34, 14, 10, 7, 30, 16, 14, 10, 18, 44, 30, 30, 12, 12, 60].map(function(w){ return { wch: w }; });
       ws['!autofilter'] = { ref: ws['!ref'] };
       var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rutas');
       XLSX.writeFile(wb, 'Rutas_' + gtTodayCO() + '.xlsx');
@@ -814,8 +824,9 @@
       row.innerHTML =
         '<input type="checkbox"' + (entry.visible ? ' checked' : '') + '>' +
         '<span class="routes-dot" style="background:' + entry.color + '"></span>' +
-        '<span class="name"></span>';
+        (entry.foto ? '<img class="routes-foto" alt="">' : '') + '<span class="name"></span>';
       row.querySelector('.name').textContent = entry.label;
+      if(entry.foto) row.querySelector('.routes-foto').src = entry.foto;
       var checkbox = row.querySelector('input');
       checkbox.addEventListener('click', function(e){
         e.stopPropagation();
@@ -838,7 +849,7 @@
           '<span></span><span class="c-loc"></span><span class="c-bar"></span><span class="num"></span><span class="c-veh"></span>';
         var c = sub.children;
         c[0].lastChild.textContent = p.ruta || p.name || '';
-        c[1].textContent = p.dias_operacion || p.frecuencia || '';
+        c[1].textContent = [p.dias_operacion || p.frecuencia || '', gtHorario(p)].filter(Boolean).join(' · ');
         c[2].textContent = p.localidad || '';
         c[3].textContent = p.barrios || '';
         c[4].textContent = km ? String(km).replace('.', ',') + ' km' : '';
