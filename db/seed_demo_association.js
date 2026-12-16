@@ -23,7 +23,7 @@ const NOMBRES = ['Carlos', 'Maria', 'Jose', 'Luz', 'Pedro', 'Ana', 'Luis', 'Rosa
 const APELLIDOS = ['Gomez', 'Rodriguez', 'Martinez', 'Lopez', 'Garcia', 'Perez', 'Sanchez', 'Ramirez',
   'Torres', 'Diaz', 'Vargas', 'Castro', 'Ruiz', 'Alvarez', 'Romero', 'Suarez', 'Rojas', 'Moreno',
   'Mendoza', 'Jimenez', 'Herrera', 'Medina', 'Aguilar', 'Cardenas', 'Guerrero', 'Nino', 'Pena', 'Cruz'];
-const VEHICULOS = ['Zorra de traccion humana', 'Triciclo', 'Carreta', 'Vehiculo de traccion animal', 'Ninguno'];
+const VEHICULOS = ['Zorro de traccion humana', 'Triciclo', 'Carreta', 'Vehiculo de traccion animal', 'Ninguno'];
 const EPS_LIST = ['Nueva EPS', 'Sura EPS', 'Sanitas', 'Compensar', 'Famisanar'];
 const ARL_LIST = ['Sura ARL', 'Positiva', 'Colmena Seguros'];
 const LOCALIDADES = ['Usaquen', 'Chapinero', 'Santa Fe', 'San Cristobal', 'Kennedy', 'Bosa', 'Ciudad Bolivar', 'Suba'];

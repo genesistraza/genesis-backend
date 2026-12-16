@@ -27,7 +27,7 @@ const opt = (...values) => values.map((v) => ({ value: v, label: v }));
 const OPCIONES = {
   estadoActivo: opt('Activo', 'Inactivo'),
   estadoRuta: opt('Activa', 'Suspendida', 'Inactiva'),
-  vehiculo: opt('Carreta', 'Triciclo', 'Bicicleta', 'Zorra de traccion humana', 'Vehiculo de traccion animal', 'Moto', 'Camioneta', 'Camion', 'Ninguno'),
+  vehiculo: opt('Carreta', 'Triciclo', 'Bicicleta', 'Zorro de traccion humana', 'Vehiculo de traccion animal', 'Moto', 'Camioneta', 'Camion', 'Ninguno'),
   fase: opt('Pendiente', 'En proceso', 'Completada'),
   pqrTipo: opt('Peticion', 'Queja', 'Reclamo'),
   pqrEstado: opt('Abierta', 'En proceso', 'Cerrada'),

@@ -107,7 +107,8 @@ function cleanField(entity, f, raw, maxLens) {
       return { value: n };
     }
     case 'select-fixed': {
-      const key = stripAccents(raw);
+      // "Zorra" se escribía antes; el nombre correcto es "Zorro" (se acepta el viejo en importaciones).
+      const key = stripAccents(String(raw).replace(/\bzorra\b/gi, 'Zorro'));
       const opt = (f.options || []).find((o) => stripAccents(o.value) === key || stripAccents(o.label) === key);
       if (!opt) return fail(f, 'valor no permitido. Opciones: ' + (f.options || []).map((o) => o.label).join(', ') + '.');
       return { value: opt.value };
