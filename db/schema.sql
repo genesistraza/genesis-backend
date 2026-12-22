@@ -1558,3 +1558,32 @@ ALTER TABLE tz_numacros ADD COLUMN IF NOT EXISTS fecha_estado DATE;
 ALTER TABLE tz_usuarios ADD COLUMN IF NOT EXISTS nuap_rna VARCHAR(30);
 -- 4. Registro de ECA: NUAP del area de prestacion (en Registro los NUAP viven en tz_nuaps).
 ALTER TABLE tz_bodegas ADD COLUMN IF NOT EXISTS id_nuap INT REFERENCES tz_nuaps(id) ON DELETE SET NULL;
+
+-- Modulo de auditoria (Siigo vs SUI vs balance de masas). Solo entran los correos que el pro registra;
+-- ingreso con codigo de 6 digitos al correo (sin contrasena). asociaciones NULL = puede ver todas.
+CREATE TABLE IF NOT EXISTS tz_auditores (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(150) UNIQUE NOT NULL,
+  nombre VARCHAR(150),
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  asociaciones INT[],
+  ultimo_ingreso TIMESTAMP,
+  creado_en TIMESTAMP DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS tz_auditores_codigos (
+  id SERIAL PRIMARY KEY,
+  auditor_id INT NOT NULL REFERENCES tz_auditores(id) ON DELETE CASCADE,
+  codigo_hash TEXT NOT NULL,
+  expira TIMESTAMP NOT NULL,
+  intentos INT NOT NULL DEFAULT 0,
+  usado BOOLEAN NOT NULL DEFAULT FALSE,
+  creado_en TIMESTAMP DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS tz_auditores_log (
+  id SERIAL PRIMARY KEY,
+  auditor_id INT REFERENCES tz_auditores(id) ON DELETE SET NULL,
+  accion VARCHAR(60) NOT NULL,
+  detalle JSONB,
+  ip VARCHAR(60),
+  creado_en TIMESTAMP DEFAULT NOW()
+);

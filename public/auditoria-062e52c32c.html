@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Auditoría · Genesis Traza</title>
+<link rel="icon" href="favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 Inter,Segoe UI,Arial,sans-serif;color:#1d2733;background:#f3f6fa}
+header{background:#0B3D80;color:#fff;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header b{font:700 15px Poppins,Segoe UI,sans-serif}
+header span{opacity:.8;font-size:12px}
+header .der{margin-left:auto;display:flex;gap:8px;align-items:center}
+header .asoc{font-weight:600;background:rgba(255,255,255,.15);padding:2px 10px;border-radius:10px;opacity:1}
+header button{border-color:#fff;color:#fff;background:transparent}
+main{padding:12px 14px}
+.subir{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.caja{border:2px dashed #cfd8e3;border-radius:8px;background:#fff;padding:10px 12px;cursor:pointer;display:grid;grid-template-columns:34px 1fr;gap:4px 10px;align-items:center}
+.caja.siigo{border-color:#F2941F}.caja.sui{border-color:#7AB72E}.caja.bal{border-color:#1E6FD6}
+.caja.over{background:#eef5fd}.caja.lleno{border-style:solid}
+.caja .num{width:30px;height:30px;border-radius:50%;color:#fff;font:700 16px Poppins,Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center}
+.caja.siigo .num{background:#F2941F}.caja.sui .num{background:#7AB72E}.caja.bal .num{background:#1E6FD6}
+.caja .lista{grid-column:1/3}
+.chip{font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chip.err{color:#c0392b}
+.chip button{padding:0 6px;font-size:11px;border-color:#c0392b;color:#c0392b}
+.chip select{font:inherit;font-size:12px;padding:1px 4px;max-width:220px}
+#avisos{margin-top:6px}
+.aviso{background:#fff4e5;border-left:4px solid #F2941F;padding:4px 10px;margin-top:4px;font-size:12px}
+.aviso.grave{background:#fdecea;border-color:#c0392b;font-size:13px;font-weight:600}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 6px}
+button{font:inherit;border:1px solid #1E6FD6;background:#fff;color:#0B3D80;border-radius:4px;padding:4px 10px;cursor:pointer}
+button.on,button.pri{background:#1E6FD6;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.cards{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.card{background:#fff;border-radius:6px;padding:6px 12px;border-left:4px solid #1E6FD6;min-width:120px}
+.card b{display:block;font-size:18px}
+.card.bad{border-color:#c0392b}.card.ok{border-color:#7AB72E}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{border:1px solid #dde3ea;padding:3px 6px;text-align:left;vertical-align:top}
+th{background:#0B3D80;color:#fff;position:sticky;top:0;font-weight:600;z-index:1}
+td.n{text-align:right;white-space:nowrap}
+td.mas{color:#c0392b;font-weight:600}td.menos{color:#b35c00;font-weight:600}
+tr.e td:first-child{border-left:4px solid #c0392b}
+tr.i td:first-child{border-left:4px solid #F2941F}
+td.fac{font-weight:700;white-space:nowrap}
+td.fix{background:#f2f9ea}
+td.pq{background:#fff8ec}
+.tag{display:inline-block;border-radius:3px;padding:0 5px;font-size:11px;color:#fff;background:#c0392b;white-space:nowrap}
+.tag.ok{background:#7AB72E}.tag.info{background:#F2941F}
+#tabla{max-height:64vh;overflow:auto}
+input[type=search]{font:inherit;padding:4px 8px;border:1px solid #cfd8e3;border-radius:4px;width:200px}
+#mapa td input{width:100%;font:inherit;border:1px solid #cfd8e3;padding:2px 4px}
+.muted{color:#6b7785;font-size:12px}
+.ok-msg{background:#f2f9ea;border-left:4px solid #7AB72E;padding:10px;font-size:14px}
+.explica{background:#fff;border-radius:6px;padding:8px 12px;margin-bottom:8px;border-left:4px solid #c0392b}
+.explica table{width:auto;min-width:520px;margin-top:4px}
+.explica th{position:static}
+h3{margin:4px 0;font:600 14px Poppins,Segoe UI,sans-serif;color:#0B3D80}
+.sep{width:1px;height:20px;background:#cfd8e3;margin:0 4px}
+#login{max-width:360px;margin:60px auto;background:#fff;border-radius:10px;padding:22px;box-shadow:0 2px 10px rgba(11,61,128,.12)}
+#login h2{margin:0 0 4px;font:700 18px Poppins,sans-serif;color:#0B3D80}
+#login input{width:100%;font:inherit;font-size:15px;padding:8px 10px;border:1px solid #cfd8e3;border-radius:6px;margin:8px 0}
+#login button{width:100%;padding:8px;font-size:14px}
+#login .msg{font-size:12px;margin-top:8px}
+.form{display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#fff;padding:8px;border-radius:6px;margin-bottom:8px}
+.form input{font:inherit;padding:4px 8px;border:1px solid #cfd8e3;border-radius:4px}
+.asocs{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+@media(max-width:900px){.subir{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><b>Auditoría · Siigo · SUI · Balance de masas</b><span>Los archivos se revisan en este navegador: no se suben al servidor.</span>
+  <div class="der"><span class="asoc" id="asoc" hidden></span><span id="quien"></span><button id="salir" hidden>Salir</button></div></header>
+
+<div id="login" hidden>
+  <h2>Ingreso de auditores</h2>
+  <div class="muted">Solo para correos autorizados. Te enviamos un código de 6 dígitos.</div>
+  <div id="paso1"><input type="email" id="lgEmail" placeholder="correo@ejemplo.com" autocomplete="email"><button class="pri" id="lgPedir">Enviar código</button></div>
+  <div id="paso2" hidden><input type="text" id="lgCodigo" inputmode="numeric" maxlength="6" placeholder="Código de 6 dígitos" autocomplete="one-time-code"><button class="pri" id="lgEntrar">Entrar</button>
+    <div class="msg"><a href="#" id="lgOtro">Usar otro correo o pedir otro código</a></div></div>
+  <div class="msg" id="lgMsg"></div>
+</div>
+
+<main id="app" hidden>
+<div class="subir">
+  <div class="caja siigo" data-tipo="siigo">
+    <div class="num">1</div>
+    <div><b>Siigo del mes</b><br><span class="muted">Movimiento por cuenta contable: ventas (4135), compras (6135) y notas.</span></div>
+    <input type="file" accept=".xlsx,.xls,.csv" hidden>
+    <div class="lista"></div>
+  </div>
+  <div class="caja sui" data-tipo="sui">
+    <div class="num">2</div>
+    <div><b>SUI del mismo mes</b><br><span class="muted">Cargues certificados (reportCarguesCertificados).</span></div>
+    <input type="file" accept=".xlsx,.xls,.csv" hidden>
+    <div class="lista"></div>
+  </div>
+  <div class="caja bal" data-tipo="bal">
+    <div class="num">3</div>
+    <div><b>Balance de masas</b><br><span class="muted">Sale solo de Genesis por el NIT. Si la asociación no está en Genesis, suba el cargue masivo o la descarga del validador.</span></div>
+    <input type="file" accept=".xlsx,.xls,.csv" hidden>
+    <div class="lista"></div>
+  </div>
+</div>
+<div id="avisos"></div>
+
+<div class="bar" id="tabs">
+  <button class="on" data-v="kilos">Ventas: kilos</button>
+  <button data-v="otros">Ventas: otros errores</button>
+  <button data-v="lineas">Ventas: cruce por línea</button>
+  <span class="sep"></span>
+  <button data-v="compras">Compras vs balance</button>
+  <button data-v="traza">Trazabilidad por material</button>
+  <button data-v="notas">Notas crédito</button>
+  <span class="sep"></span>
+  <button data-v="mapa">Productos</button>
+  <button data-v="auditores" id="tabAud" hidden>Auditores</button>
+</div>
+<div class="bar">
+  <input type="search" id="q" placeholder="Buscar factura, cédula, NIT, material…">
+  <button class="pri" id="exp" disabled>Descargar informe (Excel)</button>
+  <button id="limpiar">Limpiar</button>
+</div>
+<div class="cards" id="cards"></div>
+<div id="tabla"></div>
+</main>
+
+<script>
+/* ===================== sesión ===================== */
+const TK = 'gt_aud_token';
+let sesion = null;   // {token, rol, asociaciones:[{id,name,nit}]}
+function tokenActual() {
+  const t = localStorage.getItem(TK); if (t) return t;
+  return localStorage.getItem('gt_role') === 'pro' ? localStorage.getItem('gt_token') : null;   // el pro entra con su sesión normal
+}
+async function api(path, opt) {
+  const t = sesion ? sesion.token : tokenActual();
+  const r = await fetch(API_BASE + '/auditoria' + path, Object.assign({}, opt, { headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { Authorization: 'Bearer ' + t } : {}) }));
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && sesion) { salir(); throw new Error(d.error || 'Sesión vencida'); }
+  if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+  return d;
+}
+function salir() { localStorage.removeItem(TK); sesion = null; location.reload(); }
+let ultimaAct = Date.now();
+['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(e => addEventListener(e, () => ultimaAct = Date.now(), {passive:true}));
+setInterval(() => { if (sesion && Date.now() - ultimaAct > 30 * 60 * 1000) salir(); }, 60000);
+
+async function iniciar() {
+  const t = tokenActual();
+  if (t) {
+    try { sesion = {token:t}; const yo = await api('/yo'); Object.assign(sesion, yo); return mostrarApp(); }
+    catch (e) { sesion = null; localStorage.removeItem(TK); }
+  }
+  document.getElementById('login').hidden = false;
+}
+function mostrarApp() {
+  document.getElementById('login').hidden = true;
+  document.getElementById('app').hidden = false;
+  document.getElementById('salir').hidden = false;
+  document.getElementById('quien').textContent = sesion.rol === 'pro' ? 'Pro' : (sesion.email || 'Auditor');
+  document.getElementById('tabAud').hidden = sesion.rol !== 'pro';
+  if (sesion.rol === 'pro') document.getElementById('salir').textContent = 'Salir de auditoría';
+  pintar();
+}
+document.getElementById('salir').onclick = () => { if (sesion && sesion.rol === 'pro' && !localStorage.getItem(TK)) location.href = 'admin-1b98a0bb3a.html'; else salir(); };
+const lgMsg = (t, err) => { const m = document.getElementById('lgMsg'); m.textContent = t; m.style.color = err ? '#c0392b' : '#2e7d32'; };
+document.getElementById('lgPedir').onclick = async () => {
+  const email = document.getElementById('lgEmail').value.trim();
+  try { const d = await api('/codigo', {method:'POST', body:JSON.stringify({email})}); lgMsg(d.message);
+    document.getElementById('paso1').hidden = true; document.getElementById('paso2').hidden = false; document.getElementById('lgCodigo').focus(); }
+  catch (e) { lgMsg(e.message, true); }
+};
+document.getElementById('lgEntrar').onclick = async () => {
+  const email = document.getElementById('lgEmail').value.trim(), codigo = document.getElementById('lgCodigo').value.trim();
+  try { const d = await api('/entrar', {method:'POST', body:JSON.stringify({email, codigo})}); localStorage.setItem(TK, d.token); location.reload(); }
+  catch (e) { lgMsg(e.message, true); }
+};
+document.getElementById('lgEmail').onkeydown = e => { if (e.key === 'Enter') document.getElementById('lgPedir').click(); };
+document.getElementById('lgCodigo').onkeydown = e => { if (e.key === 'Enter') document.getElementById('lgEntrar').click(); };
+document.getElementById('lgOtro').onclick = e => { e.preventDefault(); document.getElementById('paso1').hidden = false; document.getElementById('paso2').hidden = true; lgMsg(''); };
+
+/* ===================== utilidades ===================== */
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const num = v => { if (v == null || v === '') return 0; if (typeof v === 'number') return v;
+  let s = String(v).trim().replace(/\$/g, '').replace(/\s/g, '');
+  if (/,\d{1,3}$/.test(s) && !/\.\d{1,3}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, '');
+  const n = parseFloat(s); return isNaN(n) ? 0 : n; };
+const fmt = n => (n == null || n === '' || isNaN(n)) ? '' : Number(n).toLocaleString('es-CO', {maximumFractionDigits:2});
+const kg = k => fmt(k) + ' kg', $ = v => '$' + fmt(Math.round(v * 100) / 100);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const mesKey = (anio, mesIdx) => `${anio}-${String(mesIdx + 1).padStart(2, '0')}`;
+const mesNombre = k => { const [a, m] = String(k).split('-'); const n = MESES[+m - 1]; return n ? n[0].toUpperCase() + n.slice(1) + ' ' + a : 'mes desconocido'; };
+const clave = v => { const m = String(v ?? '').trim().match(/(\d+)\s*$/); return m ? String(+m[1]) : String(v ?? '').trim(); };
+const ced = v => String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
+const KG_TOL = 0.01, PESO_TOL = 1;
+const mesDeValor = f => {   // Date de Excel o texto AAAA-MM-DD / DD/MM/AAAA
+  if (f instanceof Date && !isNaN(f)) return mesKey(f.getFullYear(), f.getMonth());
+  const s = String(f ?? ''); let m = s.match(/(\d{4})-(\d{1,2})-\d{1,2}/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}` : null;
+};
+
+/* ===================== materiales (catálogo SUI) ===================== */
+const CAT = {'101':'Aluminio','102':'Chatarra','103':'Cobre','104':'Bronce','105':'Antimonio','106':'Acero','199':'Otros Metales',
+  '201':'Archivo','202':'Cartón','203':'Cubetas o Paneles','204':'Periódico','205':'Plegadiza','206':'Tetra Pak','207':'Plastificado','208':'Kraf','299':'Otros Papel y Cartón',
+  '301':'Acrílico','302':'Pasta','303':'Tereftalato de Polietileno-PET','304':'Policloruro de Vinilo-PVC','305':'Plástico Blanco','306':'Polietileno','307':'Soplado','308':'Polipropileno','399':'Otros Plásticos',
+  '499':'Otros Vidrios','599':'Otros Textiles','699':'Otros Maderables'};
+const ALIAS = {'pet':'303','pvc':'304','vidrio':'499','textil':'599','textiles':'599','madera':'699','maderables':'699','tetra pack':'206','tetrapack':'206','carton':'202','kraft':'208','periodico':'204'};
+const codBase = c => { c = String(c ?? '').trim(); return c.length === 4 && CAT[c.slice(0, 3)] ? c.slice(0, 3) : c; };
+const codDeNombre = nombre => { const n = norm(nombre); if (!n) return null;
+  for (const c in CAT) if (norm(CAT[c]) === n) return c;
+  return ALIAS[n] || null; };
+const nomMat = c => CAT[c] || c;
+
+/* ===================== productos Siigo → material SUI ===================== */
+const MAPA_BASE = {
+  'archivo':'Archivo','cafe':'Tereftalato de Polietileno-PET','carton':'Cartón','carton iva19%':'Cartón',
+  'carton kraft':'Kraf | Cartón','chatarra':'Chatarra','otros textiles iva 19%':'Otros Textiles','periodico':'Periódico',
+  'pet aceite':'Tereftalato de Polietileno-PET','pet cafe':'Tereftalato de Polietileno-PET',
+  'pet cristal * ben iva19%':'Tereftalato de Polietileno-PET','pet verde':'Tereftalato de Polietileno-PET',
+  'pet cristal':'Tereftalato de Polietileno-PET','plastico':'Otros Plásticos','plegadiza iva19%':'Plegadiza',
+  'plegadiza':'Plegadiza','pvc blando':'Policloruro de Vinilo-PVC','soplado':'Soplado',
+  'tatuco revuelto':'Tereftalato de Polietileno-PET','vasija':'Pasta','vidrio iva 19%':'Otros Vidrios','vidrio':'Otros Vidrios'
+};
+let asoc = {nombre:'', nit:''}, MAPA_USR = {}, APRENDIDO = {};
+const llaveMapa = () => 'mapaSiigoSui:' + (asoc.nit || 'general');
+const cargarMapaUsr = () => { MAPA_USR = JSON.parse(localStorage.getItem(llaveMapa()) || '{}'); };
+const guardarMapaUsr = () => localStorage.setItem(llaveMapa(), JSON.stringify(MAPA_USR));
+const mapaDe = k => {
+  if (k in MAPA_USR) return MAPA_USR[k];
+  const v = [APRENDIDO[k]?.mat, MAPA_BASE[k]].filter(Boolean).flatMap(x => x.split('|').map(y => y.trim()));
+  return v.length ? [...new Map(v.map(x => [norm(x), x])).values()].join(' | ') : null;
+};
+const permitidos = des => { const m = mapaDe(norm(des)); return m ? m.split('|').map(x => norm(x)).filter(Boolean) : null; };
+const matSui = des => { const m = mapaDe(norm(des)); return m ? m.split('|')[0].trim() : null; };
+const codProducto = des => { const m = matSui(des); return m ? (codDeNombre(m) || norm(m)) : null; };
+
+/* ===================== estado ===================== */
+let arch = {siigo:null, sui:null, bal:null}, balGen = null, balAsocSel = '', resultado = null, vista = 'kilos', movidos = [];
+
+/* ===================== lectura ===================== */
+function hallarEncabezado(rows, claves) {
+  for (let i = 0; i < Math.min(rows.length, 40); i++) {
+    const r = (rows[i] || []).map(norm);
+    if (claves.every(k => r.some(c => c === k || c.startsWith(k)))) return i;
+  }
+  return -1;
+}
+function col(head, ...nombres) {
+  const h = head.map(norm);
+  for (const n of nombres) { const i = h.findIndex(c => c === norm(n)); if (i >= 0) return i; }
+  for (const n of nombres) { const i = h.findIndex(c => c.startsWith(norm(n))); if (i >= 0) return i; }
+  return -1;
+}
+async function leer(file) {
+  const wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true});
+  for (const sn of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:null});
+    let h = hallarEncabezado(rows, ['numero de factura', 'material', 'kg.facturados']);
+    if (h >= 0) return {nombre:file.name, tipo:'sui', filas:leerSui(rows, h)};
+    h = hallarEncabezado(rows, ['codigo cuentas contables', 'comprobante', 'cantidad']);
+    if (h >= 0) return {nombre:file.name, tipo:'siigo', filas:leerSiigo(rows, h), asoc:leerAsoc(rows, h)};
+    h = hallarEncabezado(rows, ['documento_reciclador', 'cod_tipo_material', 'cantidad_kg']);
+    if (h >= 0) return {nombre:file.name, tipo:'bal', filas:leerBalCargue(rows, h)};
+    h = hallarEncabezado(rows, ['nro ident', 'toneladas', 'tipo material']);
+    if (h >= 0) return {nombre:file.name, tipo:'bal', filas:leerBalValidador(rows, h)};
+  }
+  return {nombre:file.name, tipo:'?', error:'No es Siigo (Movimiento por cuenta contable), ni SUI (Cargues certificados), ni balance de masas (cargue masivo o descarga del validador).'};
+}
+function leerAsoc(rows, h) {
+  const pre = rows.slice(0, h).map(r => (r || []).find(c => c != null && c !== '')).filter(c => c != null).map(String);
+  const nit = pre.find(x => /^\d[\d.\-\s]{5,}$/.test(x.trim())) || '';
+  const nombre = pre.find(x => x !== nit && !/informe|reporte|movimiento|^de\s|\d{4}/i.test(x)) || '';
+  return {nombre:nombre.trim(), nit:nit.replace(/\D/g, '')};
+}
+function leerSui(rows, h) {
+  const H = rows[h], c = {
+    per:col(H, 'Periodo'), anio:col(H, 'Año'), idc:col(H, 'Número Id del Comprador'), fac:col(H, 'Número de Factura'),
+    nom:col(H, 'Nombre o Razón Social del Comprador'), sub:col(H, 'SubTotal Sin IVA'), iva:col(H, 'IVA'), tot:col(H, 'Total con IVA'),
+    mat:col(H, 'Material'), kg:col(H, 'kg.Facturados'), vk:col(H, 'Valor Kilo'), fh:col(H, 'Fecha de Habilitación') };
+  const out = [];
+  for (let i = h + 1; i < rows.length; i++) {
+    const r = rows[i]; if (!r || r[c.fac] == null || r[c.fac] === '') continue;
+    const per = norm(r[c.per]); if (per === 'periodo') continue;
+    let mi = MESES.indexOf(per), anio = String(r[c.anio] ?? '').trim();
+    if (mi < 0 && /^\d{1,2}$/.test(per)) mi = +per - 1;
+    if (!/^\d{4}$/.test(anio)) { const f = r[c.fh]; anio = f instanceof Date ? String(f.getFullYear()) : (String(f || '').match(/\d{4}/) || [''])[0]; }
+    out.push({ fac:clave(r[c.fac]), mes:mi >= 0 ? mesKey(anio, mi) : '?', nit:String(r[c.idc] ?? '').replace(/\D/g, ''),
+      nombre:r[c.nom], sub:num(r[c.sub]), iva:num(r[c.iva]), tot:num(r[c.tot]), mat:String(r[c.mat] ?? '').trim(), kg:num(r[c.kg]), vk:num(r[c.vk]) });
+  }
+  return out;
+}
+function leerSiigo(rows, h) {
+  const H = rows[h], c = { cta:col(H, 'Código cuentas contables', 'Codigo cuenta', 'Cuenta'), ter:col(H, 'Identificación tercero', 'Identificacion'),
+    cpb:col(H, 'Comprobante'), fec:col(H, 'Fecha elaboración', 'Fecha'), can:col(H, 'Cantidad'), des:col(H, 'Descripción'),
+    deb:col(H, 'Débito'), cre:col(H, 'Crédito') };
+  const out = [];
+  for (let i = h + 1; i < rows.length; i++) {
+    const r = rows[i]; if (!r || r[c.cpb] == null || r[c.cpb] === '') continue;
+    if (norm(r[c.cpb]) === 'comprobante') continue;   // encabezado repetido
+    let f = r[c.fec];
+    if (!(f instanceof Date) && f) { const m = String(f).match(/(\d{1,4})[\/\-](\d{1,2})[\/\-](\d{1,4})/); f = m ? (m[1].length === 4 ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(+m[3], +m[2] - 1, +m[1])) : null; }
+    out.push({ cta:String(r[c.cta] ?? '').trim(), nit:String(r[c.ter] ?? '').replace(/\D/g, ''), cpb:String(r[c.cpb]).trim(),
+      fecha:f instanceof Date && !isNaN(f) ? f : null, kg:num(r[c.can]), des:String(r[c.des] ?? '').trim(),
+      deb:c.deb >= 0 ? num(r[c.deb]) : 0, cre:c.cre >= 0 && r[c.cre] != null && r[c.cre] !== '' ? num(r[c.cre]) : null });
+  }
+  out.tieneCredito = c.cre >= 0;
+  return out;
+}
+function leerBalCargue(rows, h) {
+  const H = rows[h], c = { f:col(H, 'fecha'), d:col(H, 'documento_reciclador'), m:col(H, 'cod_tipo_material'), k:col(H, 'cantidad_kg'),
+    v:col(H, 'valor_kg'), r:col(H, 'cantidad_rechazo', 'rechazo'), n:col(H, 'nombre', 'nombre_completo') };
+  const out = [];
+  for (let i = h + 1; i < rows.length; i++) { const r = rows[i]; if (!r || r[c.d] == null || r[c.k] == null) continue;
+    const k = num(r[c.k]); out.push({mes:mesDeValor(r[c.f]), cedula:ced(r[c.d]), nombre:c.n >= 0 ? r[c.n] : '', cod:String(r[c.m] ?? '').trim(),
+      kg:k, rechazo:c.r >= 0 ? num(r[c.r]) : 0, valor:c.v >= 0 ? k * num(r[c.v]) : 0}); }
+  return out;
+}
+function leerBalValidador(rows, h) {
+  const H = rows[h], c = { f:col(H, 'fecha'), d:col(H, 'Nro ident'), m:col(H, 'Tipo Material'), t:col(H, 'toneladas'), tr:col(H, 'Toneladas_rechazo'),
+    n:col(H, 'nombre_completo'), vk:col(H, 'valor_kilogramo'), vt:col(H, 'valor_total') };
+  const out = [];
+  for (let i = h + 1; i < rows.length; i++) { const r = rows[i]; if (!r || r[c.d] == null || r[c.t] == null) continue;
+    const k = num(r[c.t]) * 1000; out.push({mes:c.f >= 0 ? mesDeValor(r[c.f]) : null, cedula:ced(r[c.d]), nombre:c.n >= 0 ? r[c.n] : '', cod:String(r[c.m] ?? '').trim(),
+      kg:k, rechazo:c.tr >= 0 ? num(r[c.tr]) * 1000 : 0, valor:c.vt >= 0 ? num(r[c.vt]) : (c.vk >= 0 ? k * num(r[c.vk]) : 0)}); }
+  return out;
+}
+const esVenta = r => r.cta.startsWith('4135');
+const esCompra = r => (r.cta.startsWith('6135') || r.cta.startsWith('1435')) && r.kg > 0;
+const mesesDe = a => {
+  if (a.tipo === 'sui') return [...new Set(a.filas.map(r => r.mes))].sort();
+  if (a.tipo === 'bal') return [...new Set(a.filas.map(r => r.mes).filter(Boolean))].sort();
+  return [...new Set(a.filas.filter(r => r.fecha && (esVenta(r) || esCompra(r))).map(r => mesKey(r.fecha.getFullYear(), r.fecha.getMonth())))].sort();
+};
+const mesPrincipal = a => { const c = {}; a.filas.filter(r => r.fecha && (esVenta(r) || esCompra(r))).forEach(r => { const m = mesKey(r.fecha.getFullYear(), r.fecha.getMonth()); c[m] = (c[m] || 0) + 1; });
+  return Object.entries(c).sort((x, y) => y[1] - x[1])[0]?.[0] || null; };
+
+/* ===================== por qué difieren los kilos ===================== */
+function porqueKg(sg, su) {
+  if (su == null) return ['Línea no reportada', 'Esta línea de la factura no se reportó en el SUI.'];
+  if (sg == null) return ['Línea que sobra', 'El SUI tiene esta línea pero la factura de Siigo no.'];
+  const r = su / sg, cerca = (x, y) => Math.abs(x - y) < 1e-9;
+  if (cerca(r, 10)) return ['Cero de más', `Se digitó un cero de más: ${fmt(sg)} quedó ${fmt(su)}.`];
+  if (cerca(r, 100)) return ['Cero de más', `Se digitaron dos ceros de más: ${fmt(sg)} quedó ${fmt(su)}.`];
+  if (cerca(r, 0.1)) return ['Falta un cero', `Falta un cero: ${fmt(sg)} quedó ${fmt(su)}.`];
+  if (cerca(r, 0.01)) return ['Falta un cero', `Faltan dos ceros: ${fmt(sg)} quedó ${fmt(su)}.`];
+  if (cerca(r, 0.001)) return ['Toneladas en vez de kilos', `En el SUI se puso ${fmt(su)} (toneladas) en vez de ${fmt(sg)} kg.`];
+  if (sg % 1 !== 0 && (cerca(su, Math.trunc(sg)) || cerca(su, Math.round(sg)))) return ['Decimales', `En el SUI se quitaron los decimales: ${fmt(sg)} quedó ${fmt(su)}.`];
+  if (su % 1 !== 0 && (cerca(sg, Math.trunc(su)) || cerca(sg, Math.round(su)))) return ['Decimales', `En el SUI se agregaron decimales: ${fmt(sg)} quedó ${fmt(su)}.`];
+  const a = String(sg), b = String(su), A = a.replace('.', ','), B = b.replace('.', ',');
+  if (a.length === b.length) {
+    const d = [...a].map((ch, i) => ch !== b[i] ? i : -1).filter(i => i >= 0);
+    if (d.length === 1) return ['Un número cambiado', `Se cambió un número: ${A} quedó ${B} (el ${a[d[0]]} se digitó ${b[d[0]]}).`];
+    if (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]]) return ['Números invertidos', `Se invirtieron dos números: ${A} quedó ${B}.`];
+  }
+  if (b.length === a.length + 1) for (let i = 0; i < b.length; i++) if (b.slice(0, i) + b.slice(i + 1) === a) return ['Un número de más', `Se digitó un número de más (${b[i]}): ${A} quedó ${B}.`];
+  if (a.length === b.length + 1) for (let i = 0; i < a.length; i++) if (a.slice(0, i) + a.slice(i + 1) === b) return ['Falta un número', `Falta un número (${a[i]}): ${A} quedó ${B}.`];
+  return ['Sin patrón de digitación', `No es un error de digitación (${A} contra ${B}): revisar la factura original.`];
+}
+
+/* ===================== balance que se usa ===================== */
+function balanceActual(mes) {
+  if (arch.bal && !arch.bal.error) {
+    const filas = arch.bal.filas.filter(r => !r.mes || r.mes === mes);
+    return {origen:`archivo ${arch.bal.nombre}`, filas, sinMes:arch.bal.filas.filter(r => r.mes && r.mes !== mes).length};
+  }
+  if (balGen && balGen.encontrada && balGen.mes === mes)
+    return {origen:`Genesis · ${balGen.asociacion.name}`, filas:balGen.filas.map(r => ({cedula:ced(r.cedula), nombre:r.nombre, cod:r.cod, kg:r.kg, rechazo:r.rechazo, valor:r.valor, vehiculo:!!r.doc_operario}))};
+  return null;
+}
+
+/* ===================== cruce ===================== */
+function cruzar() {
+  resultado = null;
+  const sgA = arch.siigo && !arch.siigo.error ? arch.siigo : null, suA = arch.sui && !arch.sui.error ? arch.sui : null;
+  if (!sgA) return;
+  const sgRows = sgA.filas, conCredito = sgRows.tieneCredito, avisos = [];
+  const mSg = mesesDe(sgA), mSu = suA ? mesesDe(suA) : [];
+  const mes = suA && mSu.length === 1 ? mSu[0] : mesPrincipal(sgA);
+  if (!mes) { resultado = {grave:'El reporte de Siigo no trae ventas (4135) ni compras (6135) con fecha.'}; return; }
+  if (suA && !mSg.includes(mes)) { resultado = {grave:`Los meses no coinciden: Siigo es de ${mSg.map(mesNombre).join(', ')} y el SUI de ${mSu.map(mesNombre).join(', ')}. Suba los dos del mismo mes.`}; return; }
+  if (mSu.length > 1) avisos.push(`El reporte del SUI trae varios meses (${mSu.map(mesNombre).join(', ')}).`);
+
+  const DOC = new Map();
+  for (const r of sgRows) { let d = DOC.get(r.cpb); if (!d) DOC.set(r.cpb, d = []); d.push(r); }
+  const mesDoc = rs => { const f = rs.find(r => r.fecha)?.fecha; return f ? mesKey(f.getFullYear(), f.getMonth()) : '?'; };
+  const fechaDoc = rs => rs.find(r => r.fecha)?.fecha || null;
+
+  /* ---- ventas, notas crédito de ventas, compras y notas de ajuste de compras ---- */
+  const FV = new Map(), SG = new Map(), NOTAS = [], fuera = [], CP = [];
+  for (const [cpb, rs] of DOC) {
+    const ventas = rs.filter(esVenta), compras = rs.filter(esCompra);
+    const esNotaV = ventas.length && (ventas.some(r => r.deb > 0) || /^NC/i.test(cpb));
+    if (esNotaV) {
+      const lin = ventas.filter(r => r.deb > 0 || r.kg).map(r => ({des:r.des, kg:r.kg, val:r.deb}));
+      const ref = rs.map(r => r.des).join(' ').match(/\bFV[\s-]*(?:\d+[\s-]+)?(\d{2,})\b/i);
+      NOTAS.push({tipo:'venta', cpb, fecha:fechaDoc(rs), mes:mesDoc(rs), nit:ventas[0].nit, lineas:lin, kg:lin.reduce((t, l) => t + l.kg, 0),
+        valor:lin.reduce((t, l) => t + l.val, 0) + rs.filter(r => r.cta.startsWith('2408')).reduce((t, r) => t + r.deb, 0), refTxt:ref ? String(+ref[1]) : null});
+      continue;
+    }
+    if (ventas.length) {
+      const n = clave(cpb), m = mesDoc(rs);
+      const f = { fac:n, cpb, nit:ventas[0].nit, mes:m, fecha:fechaDoc(rs), lineas:ventas.map(r => ({des:r.des, kg:r.kg, val:r.cre})),
+        total:rs.filter(r => !esVenta(r)).reduce((t, r) => t + r.deb, 0), iva:rs.some(r => r.cta.startsWith('2408')), notas:[] };
+      if (!FV.has(n)) FV.set(n, f);
+      if (m !== mes && !mSu.includes(m)) { fuera.push(cpb); continue; }
+      if (SG.has(n)) { avisos.push(`En Siigo hay dos documentos con el número ${n} (${SG.get(n).cpb} y ${cpb}); solo se revisó el primero.`); continue; }
+      SG.set(n, f);
+    }
+    if (compras.length) {
+      const nota = compras.every(r => !(r.deb > 0)) || /^N[AC]/i.test(cpb);   // 6135 sin débito = nota de ajuste al documento soporte
+      const m = mesDoc(rs);
+      if (nota) {
+        const ref = rs.map(r => r.des).join(' ').match(/\bDS[\s-]*(?:\d+[\s-]+)?(\d{2,})\b/i);
+        NOTAS.push({tipo:'compra', cpb, fecha:fechaDoc(rs), mes:m, nit:compras[0].nit, lineas:compras.map(r => ({des:r.des, kg:r.kg, val:r.cre ?? 0})),
+          kg:compras.reduce((t, r) => t + r.kg, 0), valor:compras.reduce((t, r) => t + (r.cre ?? 0), 0), refTxt:ref ? String(+ref[1]) : null});
+      } else if (m === mes) compras.forEach(r => CP.push({cpb, nit:ced(r.nit), des:r.des, kg:r.kg, val:r.deb}));
+    }
+  }
+  if (fuera.length) avisos.push(`${fuera.length} factura(s) de venta de Siigo son de otro mes y no se revisaron (${fuera.slice(0, 6).join(', ')}${fuera.length > 6 ? '…' : ''}).`);
+
+  // Asociar cada nota crédito de venta a su factura: por el número que traiga la descripción, o por NIT + mismos productos.
+  for (const nt of NOTAS.filter(x => x.tipo === 'venta')) {
+    let f = nt.refTxt ? FV.get(nt.refTxt) : null, como = f ? 'número en la descripción' : '';
+    if (!f) {
+      const cand = [...FV.values()].filter(x => x.nit === nt.nit && nt.lineas.every(l => x.lineas.some(y => norm(y.des) === norm(l.des) && y.kg + KG_TOL >= l.kg)))
+        .sort((a, b) => (b.fecha && nt.fecha && b.fecha <= nt.fecha ? 1 : 0) - (a.fecha && nt.fecha && a.fecha <= nt.fecha ? 1 : 0) || (b.fecha || 0) - (a.fecha || 0));
+      if (cand.length) { f = cand[0]; como = cand.length > 1 ? `NIT y productos (hay ${cand.length} posibles; se tomó la más cercana)` : 'NIT y productos'; }
+    }
+    nt.fac = f ? f.fac : null; nt.como = como;
+    if (f) { f.notas.push(nt);
+      const kgF = f.lineas.reduce((t, l) => t + l.kg, 0), kgN = f.notas.reduce((t, x) => t + x.kg, 0);
+      nt.anula = kgF > 0 && Math.abs(kgF - kgN) <= KG_TOL; nt.kgFactura = kgF; }
+  }
+  // Notas de ajuste de compras: se descuentan de las compras del mes (por proveedor y producto).
+  for (const nt of NOTAS.filter(x => x.tipo === 'compra' && x.mes === mes))
+    nt.lineas.forEach(l => CP.push({cpb:nt.cpb, nit:ced(nt.nit), des:l.des, kg:-l.kg, val:-l.val, nota:true}));
+  const netoLinea = (f, des) => f.lineas.filter(l => norm(l.des) === norm(des)).reduce((t, l) => t + l.kg, 0) - f.notas.flatMap(n => n.lineas).filter(l => norm(l.des) === norm(des)).reduce((t, l) => t + l.kg, 0);
+
+  const R = {mes, avisos, K:[], O:[], L:[], ok:0, sg:SG.size, su:0, kgSg:0, kgSu:0, hayVentas:!!suA, N:NOTAS, C:[], T:[], bal:null};
+
+  /* ---- ventas: Siigo vs SUI ---- */
+  const SU = new Map();
+  if (suA) {
+    for (const r of suA.filas) {
+      let f = SU.get(r.fac);
+      if (!f) SU.set(r.fac, f = {fac:r.fac, mes:r.mes, nit:r.nit, sub:r.sub, iva:r.iva, tot:r.tot, lineas:[]});
+      f.lineas.push({mat:r.mat, kg:r.kg, vk:r.vk});
+    }
+    APRENDIDO = {};
+    const cuenta = {};
+    for (const [n, g] of SG) { const s = SU.get(n); if (!s) continue;
+      for (const l of g.lineas) { const b = s.lineas.filter(b => Math.abs(b.kg - l.kg) <= 0.001); if (b.length !== 1) continue;
+        const k = norm(l.des); (cuenta[k] ??= {})[b[0].mat] = (cuenta[k][b[0].mat] || 0) + 1; } }
+    for (const k in cuenta) {
+      const tot = Object.values(cuenta[k]).reduce((a, b) => a + b, 0);
+      const mats = Object.entries(cuenta[k]).filter(([, c]) => c / tot >= 0.1).sort((a, b) => b[1] - a[1]);
+      if (tot >= 2 && mats.length) APRENDIDO[k] = {mat:mats.map(m => m[0]).join(' | '), n:tot};
+    }
+    const {K, O, L} = R;
+    const addK = (fac, mat, kgSg, kgSu, corregir, causa, pq) => { const p = porqueKg(kgSg, kgSu); K.push({fac, mat, kgSg, kgSu, dif:(kgSu || 0) - (kgSg || 0), causa:causa || p[0], pq:pq || p[1], corregir}); return K[K.length - 1]; };
+    const addO = (fac, tipo, que, corregir) => O.push({fac, tipo, que, corregir});
+    const ceros = (mal, bien) => { if (!mal || !bien) return ''; const r = mal / bien; return Math.abs(r - 10) < 0.01 ? ' (tiene un cero de más)' : Math.abs(r - 0.1) < 0.001 ? ' (le falta un cero)' : ''; };
+    const porKg = new Map();
+    for (const g of SG.values()) for (const l of g.lineas) { const k = l.kg.toFixed(3); if (!porKg.has(k)) porKg.set(k, []); porKg.get(k).push({fac:g.fac, des:l.des}); }
+    const deOtra = (fac, mat, kgSu) => (porKg.get(Number(kgSu).toFixed(3)) || []).find(x => x.fac !== fac && (permitidos(x.des) || []).includes(norm(mat)));
+    const todos = [...new Set([...SG.keys(), ...SU.keys()])].sort((a, b) => (+a || 0) - (+b || 0) || a.localeCompare(b));
+    const sinMapa = new Map();
+    for (const n of todos) {
+      const g = SG.get(n), s = SU.get(n), antes = K.length + O.length;
+      const notasF = g ? g.notas : [], anulada = notasF.some(x => x.anula), nNotas = notasF.map(x => x.cpb).join(', ');
+      if (g && anulada) {
+        if (s) addO(n, 'Nota crédito', `La factura fue anulada con la nota crédito ${nNotas}, pero sigue en el SUI con ${kg(s.lineas.reduce((t, l) => t + l.kg, 0))}.`, 'Revisar: quitarla del cargue del SUI o reportar el ajuste como lo pida el SUI.');
+        else L.push({fac:n, estado:'Anulada con nota crédito (no está en el SUI)', des:'', kgSg:null, mat:'', kgSu:null});
+        if (K.length + O.length === antes) R.ok++;
+        continue;
+      }
+      if (g && !s) {
+        g.lineas.forEach(l => { addK(n, matSui(l.des) || l.des, l.kg, null, `Reportar la factura ${n} en el SUI: ${matSui(l.des) || l.des} ${kg(l.kg)} (NIT ${g.nit}, total ${$(g.total)}${g.iva ? ' con IVA' : ''}).`, 'Factura no reportada', `La factura ${n} está en Siigo y no se reportó en el SUI.`);
+          L.push({fac:n, estado:'Falta en el SUI', des:l.des, kgSg:l.kg, mat:'', kgSu:null}); });
+        continue;
+      }
+      if (s && !g) {
+        s.lineas.forEach(l => { addK(n, l.mat, null, l.kg, `Revisar el número ${n}: si la factura no existe, quitarla del cargue del SUI.`, 'Factura que no está en Siigo', `El SUI tiene la factura ${n} pero en Siigo no hay una factura con ese número${FV.has(n) ? ` de este mes (en Siigo es de ${mesNombre(FV.get(n).mes)})` : ''}.`);
+          L.push({fac:n, estado:'No existe en Siigo', des:'', kgSg:null, mat:l.mat, kgSu:l.kg}); });
+        continue;
+      }
+      if (g.nit !== s.nit) addO(n, 'NIT', `El SUI tiene el NIT ${s.nit} y Siigo ${g.nit}.`, `Cambiar el NIT en el SUI a ${g.nit}.`);
+      if (g.mes !== s.mes) addO(n, 'Mes', `En Siigo es de ${mesNombre(g.mes)} y en el SUI se reportó en ${mesNombre(s.mes)}.`, `Reportarla en el periodo de ${mesNombre(g.mes)}.`);
+      const A = g.lineas.map(l => ({...l, ref:l, usado:false, perm:permitidos(l.des)}));
+      const B = s.lineas.map(l => ({...l, usado:false}));
+      A.forEach(a => { if (!a.perm) sinMapa.set(norm(a.des), a.des); });
+      const matOk = (a, b) => a.perm ? a.perm.includes(norm(b.mat)) : null;
+      const pares = [];
+      const par = (cond, estado) => { for (const a of A) { if (a.usado) continue; const b = B.find(b => !b.usado && cond(a, b));
+        if (b) { a.usado = b.usado = true; pares.push({a, b, estado}); } } };
+      par((a, b) => Math.abs(a.kg - b.kg) <= 0.001 && matOk(a, b) !== false, 'OK');
+      if (notasF.length) par((a, b) => matOk(a, b) !== false && Math.abs(b.kg - netoLinea(g, a.des)) <= 0.001, 'Neto de nota crédito');
+      par((a, b) => matOk(a, b) === true, 'Kilos');
+      par((a, b) => Math.abs(a.kg - b.kg) <= 0.001, 'Material');
+      par(() => true, 'Material y kilos');
+      const nuevos = [];
+      for (const {a, b, estado} of pares) {
+        L.push({fac:n, estado, des:a.des, kgSg:a.kg, mat:b.mat, kgSu:b.kg, vk:b.vk});
+        if (!estado.startsWith('Material')) a.ref.matPar = b.mat;
+        const bien = matSui(a.des) || `(asigne "${a.des}" en Productos)`;
+        if (estado === 'Kilos') nuevos.push(addK(n, b.mat, a.kg, b.kg, `Cambiar en el SUI ${b.mat} a ${kg(a.kg)}.`));
+        if (estado === 'Material') addO(n, 'Material', `En Siigo es ${a.des} (${kg(a.kg)}) y en el SUI se reportó como ${b.mat}.`, `Cambiar el material en el SUI a ${bien}.`);
+        if (estado === 'Material y kilos') {
+          const k = addK(n, `${b.mat} → ${bien}`, a.kg, b.kg, `Cambiar esa línea en el SUI a ${bien} ${kg(a.kg)}.`); k.matSu = b.mat;
+          if (k.causa === 'Sin patrón de digitación') { k.causa = 'Otro material y otros kilos'; k.pq = `En Siigo es ${a.des} ${kg(a.kg)} y en el SUI se reportó ${b.mat} ${kg(b.kg)}.`; }
+          nuevos.push(k);
+        }
+      }
+      A.filter(a => !a.usado).forEach(a => { L.push({fac:n, estado:'Falta línea en el SUI', des:a.des, kgSg:a.kg, mat:'', kgSu:null});
+        addK(n, matSui(a.des) || a.des, a.kg, null, `Agregar en el SUI ${matSui(a.des) || a.des} ${kg(a.kg)}.`); });
+      B.filter(b => !b.usado).forEach(b => { L.push({fac:n, estado:'Sobra línea en el SUI', des:'', kgSg:null, mat:b.mat, kgSu:b.kg, vk:b.vk});
+        nuevos.push(addK(n, b.mat, null, b.kg, `Quitar esa línea del SUI.`)); });
+      for (const k of nuevos) if (['Sin patrón de digitación', 'Otro material y otros kilos', 'Línea que sobra'].includes(k.causa)) {
+        const otra = deOtra(n, k.matSu || k.mat, k.kgSu);
+        if (otra) { k.causa = 'Kilos de otra factura'; k.pq += ` Esos ${kg(k.kgSu)} coinciden con la factura ${otra.fac} de Siigo (${otra.des}): parece copiado de otra factura.`; }
+      }
+      if (notasF.length) {   // con nota crédito parcial la plata se revisa a mano: el SUI puede tener el bruto o el neto
+        const conBruto = pares.filter(p => p.estado === 'OK' && Math.abs(netoLinea(g, p.a.des) - p.a.kg) > KG_TOL);
+        addO(n, 'Nota crédito', `La factura tiene la nota crédito ${nNotas} por ${kg(notasF.reduce((t, x) => t + x.kg, 0))} (${$(notasF.reduce((t, x) => t + x.valor, 0))}).` +
+          (conBruto.length ? ` En el SUI está con los kilos sin descontar la nota (${conBruto.map(p => `${p.b.mat} ${kg(p.b.kg)}, neto ${kg(netoLinea(g, p.a.des))}`).join('; ')}).` : ' En el SUI ya está con los kilos netos.'),
+          'Revisar que el SUI quede con lo que realmente se vendió (factura menos nota crédito) y que el total coincida.');
+        if (K.length + O.length === antes) R.ok++;
+        continue;
+      }
+      const subSg = g.iva ? g.total / 1.19 : g.total, ivaSg = g.total - subSg;
+      const difTot = Math.abs(g.total - s.tot) > PESO_TOL;
+      if (difTot && g.iva && s.iva === 0 && Math.abs(s.sub - subSg) <= PESO_TOL)
+        addO(n, 'IVA', `En Siigo la factura lleva IVA 19 % (${$(ivaSg)}) y en el SUI se reportó sin IVA.`, `Poner en el SUI IVA ${$(ivaSg)} y total con IVA ${$(g.total)}.`);
+      else if (difTot)
+        addO(n, 'Total', `El total en el SUI es ${$(s.tot)} y en Siigo ${$(g.total)}${ceros(s.tot, g.total)}; diferencia ${$(s.tot - g.total)}.`,
+          g.iva ? `Corregir en el SUI: subtotal ${$(subSg)}, IVA ${$(ivaSg)}, total ${$(g.total)}.` : `Corregir en el SUI: subtotal y total ${$(g.total)}, IVA $0.`);
+      else if (g.iva && s.iva === 0)
+        addO(n, 'IVA', `El total cuadra, pero en el SUI el IVA está en $0 y en Siigo la factura lleva IVA.`, `Poner en el SUI IVA ${$(g.total - s.sub)} y subtotal ${$(subSg)}.`);
+      else if (!g.iva && s.iva > 0)
+        addO(n, 'IVA', `En el SUI tiene IVA ${$(s.iva)} pero en Siigo la factura no lleva IVA.`, `Poner IVA $0 en el SUI.`);
+      const subOk = difTot ? subSg : s.sub;
+      const lineasOk = [...pares.map(p => ({mat:p.estado.startsWith('Material') ? (matSui(p.a.des) || p.a.des) : p.b.mat, kg:p.a.kg, vk:p.b.vk})),
+        ...B.filter(b => !b.usado).map(b => ({mat:b.mat, kg:b.kg, vk:b.vk}))];
+      const suma = lineasOk.reduce((t, l) => t + l.kg * l.vk, 0);
+      if (!A.some(a => !a.usado) && Math.abs(suma - subOk) > PESO_TOL) {
+        if (lineasOk.length === 1) { const l = lineasOk[0];
+          addO(n, 'Valor kilo', `Con ${kg(l.kg)}, el valor kilo del SUI (${$(l.vk)}) da ${$(suma)}, pero el subtotal es ${$(subOk)}.`, `Cambiar el valor kilo de ${l.mat} a ${$(subOk / l.kg)}.`); }
+        else addO(n, 'Valor kilo', `En el SUI los kilos × valor kilo suman ${$(suma)}, pero el subtotal es ${$(subOk)} (diferencia ${$(subOk - suma)}).`, `Revisar el valor kilo de cada material en el SUI contra la factura.`);
+      }
+      if (conCredito) for (const p of pares) if (p.a.val != null && Math.abs(p.a.val - p.a.kg * p.b.vk) > PESO_TOL)
+        addO(n, 'Valor kilo', `${p.b.mat}: en Siigo vale ${$(p.a.val)} y en el SUI ${kg(p.a.kg)} × ${$(p.b.vk)} = ${$(p.a.kg * p.b.vk)}.`, `Cambiar el valor kilo de ${p.b.mat} a ${$(p.a.val / p.a.kg)}.`);
+      if (K.length + O.length === antes) R.ok++;
+    }
+    for (const [, d] of sinMapa) avisos.push(`El producto "${d}" de Siigo no tiene material del SUI asignado: asígnelo en la pestaña Productos.`);
+    R.su = SU.size;
+    R.kgSg = [...SG.values()].reduce((a, f) => a + f.lineas.reduce((b, l) => b + l.kg, 0), 0);
+    R.kgSu = [...SU.values()].reduce((a, f) => a + f.lineas.reduce((b, l) => b + l.kg, 0), 0);
+  }
+
+  /* ---- compras: Siigo (documentos soporte) vs balance de masas ---- */
+  const bal = balanceActual(mes); R.bal = bal;
+  const sinProd = new Map();
+  const cpCod = r => { const c = codProducto(r.des); if (!c) sinProd.set(norm(r.des), r.des); return c || ('? ' + r.des); };
+  const P = new Map();   // cédula → {nombre, sg:{cod:{kg,val,docs}}, bal:{cod:{kg,rech,val}}, vehiculo}
+  const persona = c => { let p = P.get(c); if (!p) P.set(c, p = {ced:c, nombre:'', sg:{}, bal:{}, vehiculo:false}); return p; };
+  if (bal) for (const r of bal.filas) { const p = persona(r.cedula), c = codBase(r.cod) || '?', x = p.bal[c] ??= {kg:0, rech:0, val:0};
+    x.kg += r.kg; x.rech += r.rechazo || 0; x.val += r.valor || 0; if (r.nombre && !p.nombre) p.nombre = r.nombre; if (r.vehiculo) p.vehiculo = true; }
+  for (const r of CP) { const p = persona(r.nit);
+    // Producto que puede ser de varios materiales (ej. "cartón kraft" = Kraf | Cartón): se cruza con el que tenga esa persona en el balance.
+    const posibles = (permitidos(r.des) || []).map(m => codDeNombre(m) || m).filter(c => p.bal[c]);
+    const falta = c => p.bal[c].kg - (p.sg[c]?.kg || 0);   // si hay varios, el que más kilos tenga sin cubrir en el balance
+    r.cod = posibles.length ? posibles.sort((x, y) => falta(y) - falta(x))[0] : cpCod(r);
+    const x = p.sg[r.cod] ??= {kg:0, val:0, docs:new Set()}; x.kg += r.kg; x.val += r.val; x.docs.add(r.cpb); }
+  for (const [, d] of sinProd) avisos.push(`El producto de compra "${d}" de Siigo no tiene material asignado: asígnelo en la pestaña Productos para cruzarlo por material.`);
+  const C = [];
+  for (const p of [...P.values()].sort((a, b) => String(a.nombre || 'zz').localeCompare(String(b.nombre || 'zz')) || a.ced.localeCompare(b.ced))) {
+    const tSg = Object.values(p.sg).reduce((t, x) => t + x.kg, 0), tBal = Object.values(p.bal).reduce((t, x) => t + x.kg, 0);
+    const vSg = Object.values(p.sg).reduce((t, x) => t + x.val, 0), vBal = Object.values(p.bal).reduce((t, x) => t + x.val, 0);
+    const docs = [...new Set(Object.values(p.sg).flatMap(x => [...x.docs]))];
+    for (const c of [...new Set([...Object.keys(p.sg), ...Object.keys(p.bal)])].sort()) {
+      const a = p.sg[c], b = p.bal[c], ks = a ? a.kg : 0, kb = b ? b.kg : 0;
+      let estado, pq;
+      if (!bal) { estado = 'Sin balance'; pq = 'No hay balance de masas para comparar.'; }
+      else if (p.vehiculo && !tSg) { estado = 'Vehículo de la asociación'; pq = 'Es un vehículo de la asociación: no es una compra a reciclador.'; }
+      else if (!tBal) { estado = 'Compra sin balance'; pq = `Siigo tiene compras a ${p.ced} (${docs.join(', ')}) pero esa cédula no tiene kilos en el balance del mes.`; }
+      else if (!tSg) { estado = 'Balance sin documento soporte'; pq = `El balance tiene ${kg(tBal)} de esta cédula pero en Siigo no hay documento soporte del mes.`; }
+      else if (Math.abs(ks - kb) <= KG_TOL) { estado = 'OK'; pq = ''; }
+      else if (!a) { estado = 'Material solo en balance'; pq = `El balance tiene ${kg(kb)} de ${nomMat(c)} y los documentos soporte no.`; }
+      else if (!b) { estado = 'Material solo en Siigo'; pq = `Los documentos soporte tienen ${kg(ks)} de ${nomMat(c)} y el balance no.`; }
+      else { const pk = porqueKg(kb, ks); estado = 'Kilos distintos';
+        pq = `Documentos soporte ${kg(ks)} y balance ${kg(kb)}.` + (pk[0] !== 'Sin patrón de digitación' ? ` Parece digitación: ${pk[0].toLowerCase()} (balance ${fmt(kb)}, Siigo ${fmt(ks)}).` : ' Revisar el documento soporte contra el balance.'); }
+      C.push({ced:p.ced, nombre:p.nombre, mat:nomMat(c), kgSg:a ? a.kg : null, kgBal:b ? b.kg : null, rech:b ? b.rech : null, dif:ks - kb, estado, pq,
+        docs:a ? [...a.docs].join(', ') : '', tSg, tBal, vSg, vBal});
+    }
+  }
+  R.C = C;
+  const pers = [...P.values()];
+  R.Cres = {personas:pers.length, conDs:pers.filter(p => Object.keys(p.sg).length).length, enBal:pers.filter(p => Object.keys(p.bal).length).length,
+    sinDs:pers.filter(p => Object.keys(p.bal).length && !Object.keys(p.sg).length && !p.vehiculo).length, sinBal:pers.filter(p => Object.keys(p.sg).length && !Object.keys(p.bal).length).length,
+    kgSg:CP.reduce((t, r) => t + r.kg, 0), kgBal:bal ? bal.filas.reduce((t, r) => t + r.kg, 0) : 0,
+    valDif:pers.filter(p => Object.keys(p.sg).length && Object.keys(p.bal).length && Math.abs(Object.values(p.sg).reduce((t, x) => t + x.val, 0) - Object.values(p.bal).reduce((t, x) => t + x.val, 0)) > PESO_TOL).length};
+  if (bal && bal.sinMes) avisos.push(`El archivo de balance trae ${bal.sinMes} registro(s) de otros meses: solo se usó ${mesNombre(mes)}.`);
+
+  /* ---- trazabilidad por material: compras → balance → ventas → SUI ---- */
+  const M = new Map(), mat = c => { let m = M.get(c); if (!m) M.set(c, m = {cod:c, bal:0, rech:0, valBal:0, ds:0, fv:0, sui:0, valSui:0}); return m; };
+  if (bal) for (const r of bal.filas) { const m = mat(codBase(r.cod) || '?'); m.bal += r.kg; m.rech += r.rechazo || 0; m.valBal += r.valor || 0; }
+  for (const r of CP) mat(r.cod).ds += r.kg;
+  for (const g of SG.values()) for (const l of g.lineas) mat((l.matPar && codDeNombre(l.matPar)) || codProducto(l.des) || ('? ' + l.des)).fv += l.kg;
+  for (const nt of NOTAS.filter(x => x.tipo === 'venta' && x.mes === mes)) for (const l of nt.lineas) mat(codProducto(l.des) || ('? ' + l.des)).fv -= l.kg;
+  if (suA) for (const r of suA.filas.filter(r => r.mes === mes)) { const m = mat(codDeNombre(r.mat) || norm(r.mat)); m.sui += r.kg; m.valSui += r.kg * r.vk; }
+  R.T = [...M.values()].sort((a, b) => String(a.cod).localeCompare(String(b.cod))).map(m => {
+    const aprov = m.bal - m.rech, base = bal ? aprov : m.ds, alertas = [];
+    if (m.fv > KG_TOL && base <= KG_TOL) alertas.push(bal ? 'Se vendió y no tiene compras en el balance del mes.' : 'Se vendió y no tiene compras en Siigo del mes.');
+    else if (m.fv - base > KG_TOL) alertas.push(`Se vendió ${kg(m.fv - base)} más de lo ${bal ? 'aprovechado en el balance' : 'comprado en Siigo'} este mes (debe venir de inventario anterior).`);
+    if (bal && Math.abs(m.ds - m.bal) > KG_TOL) alertas.push(`Compras en Siigo ${kg(m.ds)} y en el balance ${kg(m.bal)} (diferencia ${kg(m.ds - m.bal)}).`);
+    if (suA && Math.abs(m.sui - m.fv) > KG_TOL) alertas.push(`Ventas en Siigo ${kg(m.fv)} y en el SUI ${kg(m.sui)}: ver pestañas de ventas.`);
+    const pc = m.bal ? m.valBal / m.bal : null, pv = m.sui ? m.valSui / m.sui : null;
+    if (pc && pv && pv < pc) alertas.push(`Se vende más barato (${$(pv)}/kg) de lo que se compra (${$(pc)}/kg).`);
+    return {...m, mat:nomMat(m.cod), aprov, inv:base - m.fv, pc, pv, alertas};
+  });
+  resultado = R;
+}
+
+/* ===================== balance automático desde Genesis ===================== */
+let pidiendo = null;
+async function traerBalance() {
+  const R = resultado; if (!R || R.grave || !sesion) return;
+  if (arch.bal && !arch.bal.error) return;
+  const llave = `${balAsocSel || asoc.nit}|${R.mes}`;
+  if (!balAsocSel && !asoc.nit) return;
+  if (balGen && balGen.llave === llave) return;
+  if (pidiendo === llave) return;
+  pidiendo = llave;
+  try {
+    const q = balAsocSel ? `asociacion=${encodeURIComponent(balAsocSel)}` : `nit=${encodeURIComponent(asoc.nit)}`;
+    const d = await api(`/balance?${q}&mes=${R.mes}`);
+    balGen = Object.assign(d, {llave, mes:R.mes});
+  } catch (e) { balGen = {llave, mes:R.mes, encontrada:false, error:e.message}; }
+  pidiendo = null;
+  cruzar(); pintar();
+}
+
+/* ===================== pantalla ===================== */
+function pintarArchivos() {
+  for (const caja of document.querySelectorAll('.caja')) {
+    const t = caja.dataset.tipo, x = arch[t];
+    caja.classList.toggle('lleno', !!x && !x.error || (t === 'bal' && !!balanceActual(resultado?.mes)));
+    let h = x ? `<div class="chip ${x.error ? 'err' : ''}">${x.error ? '✖' : '✔'} ${esc(x.nombre)}${x.error ? ' — ' + esc(x.error) : ` · ${esc(mesesDe(x).map(mesNombre).join(', ') || 'sin fecha')}`} <button data-q="${t}">Quitar</button></div>` : '';
+    if (t === 'bal' && !x) {
+      const asocs = sesion?.asociaciones || [];
+      const sel = asocs.length ? `<select id="balAsoc"><option value="">Por NIT de Siigo${asoc.nit ? ' (' + esc(asoc.nit) + ')' : ''}</option>${asocs.map(a => `<option value="${a.id}" ${String(a.id) === String(balAsocSel) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : '';
+      let est = '';
+      if (!resultado || resultado.grave) est = '<span class="muted">Suba primero el reporte de Siigo.</span>';
+      else if (pidiendo) est = '<span class="muted">Buscando el balance en Genesis…</span>';
+      else if (balGen && balGen.encontrada) est = `✔ Genesis · ${esc(balGen.asociacion.name)} · ${mesNombre(balGen.mes)} · ${fmt(balGen.filas.reduce((t, r) => t + r.kg, 0))} kg`;
+      else if (balGen && balGen.error) est = `<span class="chip err">✖ ${esc(balGen.error)}</span>`;
+      else if (balGen) est = '<span class="chip err">Esta asociación no está en Genesis: suba el balance en Excel.</span>';
+      h = `<div class="chip" onclick="event.stopPropagation()">${est} ${sel}</div>`;
+    }
+    caja.querySelector('.lista').innerHTML = h;
+  }
+  document.querySelectorAll('button[data-q]').forEach(b => b.onclick = e => { e.stopPropagation(); arch[b.dataset.q] = null; movidos = []; actualizar(); });
+  const s = document.getElementById('balAsoc'); if (s) { s.onclick = e => e.stopPropagation(); s.onchange = () => { balAsocSel = s.value; balGen = null; actualizar(); }; }
+  const el = document.getElementById('asoc'); el.hidden = !asoc.nombre && !asoc.nit; el.textContent = `${asoc.nombre}${asoc.nit ? ' · NIT ' + asoc.nit : ''}`;
+}
+const buscar = (lista, q) => lista.filter(x => !q || norm(Object.values(x).join(' ')).includes(q));
+function tablaGrupos(filas, cols, llave, clase) {      // una celda de grupo por bloque de filas
+  const cuenta = {}; filas.forEach(f => cuenta[f[llave]] = (cuenta[f[llave]] || 0) + 1);
+  let ult = null;
+  return `<table><tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr>${filas.map(f => {
+    const nueva = f[llave] !== ult; ult = f[llave];
+    return `<tr class="${clase ? clase(f) : 'e'}">${cols.map((c, i) => i === 0 ? (nueva ? `<td class="fac" rowspan="${cuenta[f[llave]]}">${c[1](f)}</td>` : '') : `<td class="${c[2] ? c[2](f) : ''}">${c[1](f)}</td>`).join('')}</tr>`; }).join('')}</table>`;
+}
+const tablaFacturas = (filas, cols) => tablaGrupos(filas, cols, 'fac');
+const ESTADO_OK = ['OK', 'Vehículo de la asociación'];
+
+function pintar() {
+  if (!sesion) return;
+  pintarArchivos();
+  const R = resultado && !resultado.grave ? resultado : null;
+  document.getElementById('exp').disabled = !R;
+  document.getElementById('avisos').innerHTML = (resultado?.grave ? [`<div class="aviso grave">${esc(resultado.grave)}</div>`] : [])
+    .concat(movidos.concat(R ? R.avisos : []).map(x => `<div class="aviso">${esc(x)}</div>`)).join('');
+  const cards = document.getElementById('cards'), t = document.getElementById('tabla');
+  if (vista === 'auditores') { cards.innerHTML = ''; return pintarAuditores(); }
+  if (vista === 'mapa') { cards.innerHTML = ''; return pintarMapa(); }
+  if (!R) { cards.innerHTML = ''; t.innerHTML = '<p class="muted">Suba el reporte de Siigo (cuadro 1). Con el SUI (cuadro 2) se revisan las ventas; con el balance (cuadro 3, automático si la asociación está en Genesis) se revisan las compras y la trazabilidad.</p>'; return; }
+  const q = norm(document.getElementById('q').value);
+  const nNotas = R.N.filter(n => n.mes === R.mes).length;
+  const cpErr = R.bal ? R.C.filter(c => !ESTADO_OK.includes(c.estado)).length : 0, tErr = R.T.filter(x => x.alertas.length).length;
+  const lbl = {kilos:`Ventas: kilos (${R.K.length})`, otros:`Ventas: otros errores (${R.O.length})`, compras:`Compras vs balance (${cpErr})`, traza:`Trazabilidad por material (${tErr})`, notas:`Notas crédito (${nNotas})`};
+  for (const k in lbl) document.querySelector(`[data-v=${k}]`).textContent = lbl[k];
+
+  if (['kilos', 'otros', 'lineas'].includes(vista)) {
+    if (!R.hayVentas) { cards.innerHTML = `<div class="card">Mes<b>${mesNombre(R.mes)}</b></div>`; t.innerHTML = '<p class="muted">Suba el reporte del SUI del mismo mes (cuadro 2) para revisar las ventas.</p>'; return; }
+    const dk = R.kgSu - R.kgSg;
+    const fk = new Set(R.K.map(k => k.fac)).size, fo = new Set(R.O.map(o => o.fac)).size;
+    cards.innerHTML = `
+      <div class="card">Mes<b>${mesNombre(R.mes)}</b></div>
+      <div class="card">Facturas Siigo / SUI<b>${R.sg} / ${R.su}</b></div>
+      <div class="card ok">Cuadran exacto<b>${R.ok}</b></div>
+      <div class="card ${fk ? 'bad' : 'ok'}">Facturas con error de kilos<b>${fk}</b></div>
+      <div class="card ${fo ? 'bad' : 'ok'}">Facturas con otros errores<b>${fo}</b></div>
+      <div class="card ${Math.abs(dk) > 0.001 ? 'bad' : 'ok'}">Kilos Siigo / SUI<b>${fmt(R.kgSg)} / ${fmt(R.kgSu)}</b>${Math.abs(dk) > 0.001 ? `<span class="muted">el SUI tiene ${kg(Math.abs(dk))} de ${dk > 0 ? 'más' : 'menos'}</span>` : '<span class="muted">cuadran exacto</span>'}</div>`;
+    if (vista === 'kilos') {
+      if (!R.K.length) { t.innerHTML = '<div class="ok-msg"><b>Los kilos cuadran exacto.</b> Todos los kilos de Siigo coinciden con el SUI.</div>'; return; }
+      const causas = {}; R.K.forEach(k => { const c = causas[k.causa] ??= {fac:new Set(), dif:0}; c.fac.add(k.fac); c.dif += k.dif; });
+      t.innerHTML = `<div class="explica"><h3>De dónde salen los ${kg(Math.abs(dk))} de diferencia${Math.abs(dk) > 0.001 ? (dk > 0 ? ' (el SUI tiene de más)' : ' (el SUI tiene de menos)') : ''}</h3>
+        <table><tr><th>Por qué</th><th>Facturas</th><th>Kilos de diferencia en el SUI</th></tr>
+        ${Object.entries(causas).sort((a, b) => Math.abs(b[1].dif) - Math.abs(a[1].dif)).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${v.fac.size}</td><td class="n ${v.dif > 0 ? 'mas' : v.dif < 0 ? 'menos' : ''}">${v.dif > 0 ? '+' : ''}${kg(v.dif)}</td></tr>`).join('')}
+        <tr><td><b>Total</b></td><td></td><td class="n"><b>${dk > 0 ? '+' : ''}${kg(dk)}</b></td></tr></table>
+        <span class="muted">+ = el SUI tiene más kilos que Siigo · − = el SUI tiene menos. Siigo es la referencia: todo se corrige en el SUI. Las facturas con nota crédito se revisan en "Ventas: otros errores".</span></div>` +
+        tablaFacturas(buscar(R.K, q), [
+          ['Factura', f => esc(f.fac)], ['Material', f => esc(f.mat)],
+          ['kg Siigo', f => fmt(f.kgSg), () => 'n'], ['kg SUI', f => fmt(f.kgSu), () => 'n'],
+          ['Diferencia', f => `${f.dif > 0 ? '+' : ''}${fmt(f.dif)}`, f => 'n ' + (f.dif > 0 ? 'mas' : 'menos')],
+          ['Por qué', f => `<span class="tag">${esc(f.causa)}</span> ${esc(f.pq)}`, () => 'pq'], ['Qué corregir en el SUI', f => esc(f.corregir), () => 'fix']]);
+    } else if (vista === 'otros') {
+      if (!R.O.length) { t.innerHTML = '<div class="ok-msg"><b>No hay otros errores.</b> NIT, mes, material, IVA, totales y valor kilo coinciden.</div>'; return; }
+      t.innerHTML = '<p class="muted">Siigo es la referencia (es la factura electrónica). Todo se corrige en el SUI.</p>' +
+        tablaFacturas(buscar(R.O, q), [['Factura', f => esc(f.fac)],
+          ['Qué pasa', f => `<span class="tag ${f.tipo === 'Nota crédito' ? 'info' : ''}">${esc(f.tipo)}</span> ${esc(f.que)}`], ['Qué corregir en el SUI', f => esc(f.corregir), () => 'fix']]);
+    } else {
+      const L = buscar(R.L, q);
+      t.innerHTML = `<table><tr><th>Factura</th><th>Estado</th><th>Producto Siigo</th><th>kg Siigo</th><th>Material SUI</th><th>kg SUI</th><th>Valor kilo SUI</th></tr>${L.map(l =>
+        `<tr class="${l.estado === 'OK' ? '' : 'e'}"><td>${esc(l.fac)}</td><td>${l.estado === 'OK' ? 'OK' : `<span class="tag ${/nota/i.test(l.estado) ? 'info' : ''}">${esc(l.estado)}</span>`}</td><td>${esc(l.des)}</td><td class="n">${fmt(l.kgSg)}</td><td>${esc(l.mat)}</td><td class="n">${fmt(l.kgSu)}</td><td class="n">${l.vk ? $(l.vk) : ''}</td></tr>`).join('')}</table>`;
+    }
+    return;
+  }
+
+  if (vista === 'compras') {
+    const S = R.Cres;
+    cards.innerHTML = `
+      <div class="card">Mes<b>${mesNombre(R.mes)}</b></div>
+      <div class="card">Balance<b style="font-size:13px">${R.bal ? esc(R.bal.origen) : 'no hay'}</b></div>
+      <div class="card ${R.bal && Math.abs(S.kgSg - S.kgBal) > KG_TOL ? 'bad' : 'ok'}">kg comprados Siigo / balance<b>${fmt(S.kgSg)} / ${fmt(S.kgBal)}</b></div>
+      <div class="card">Personas con documento soporte / en balance<b>${S.conDs} / ${S.enBal}</b></div>
+      <div class="card ${S.sinDs ? 'bad' : 'ok'}">En balance sin documento soporte<b>${S.sinDs}</b></div>
+      <div class="card ${S.sinBal ? 'bad' : 'ok'}">Con documento soporte y sin balance<b>${S.sinBal}</b></div>
+      <div class="card ${S.valDif ? 'bad' : 'ok'}">Valor pagado distinto<b>${S.valDif}</b><span class="muted">Siigo vs balance (kilos × precio)</span></div>`;
+    if (!R.C.length) { t.innerHTML = '<p class="muted">El reporte de Siigo no trae compras (cuenta 6135 con cantidad) en este mes.</p>'; return; }
+    if (!R.bal) { t.innerHTML = '<p class="muted">Falta el balance de masas (cuadro 3). Si la asociación está en Genesis sale solo por el NIT; si no, suba el cargue masivo o la descarga del validador.</p>'; return; }
+    const solo = document.getElementById('soloErr')?.checked ?? true;
+    const filas = buscar(R.C.filter(c => !solo || !ESTADO_OK.includes(c.estado)), q);
+    t.innerHTML = `<p class="muted"><label><input type="checkbox" id="soloErr" ${solo ? 'checked' : ''}> Ver solo diferencias</label> · Siigo = documentos soporte (compras a recicladores, cuenta 6135). Balance = lo registrado en el balance de masas. Notas de ajuste ya descontadas.</p>` +
+      (filas.length ? tablaGrupos(filas, [
+        ['Cédula / nombre', f => `${esc(f.ced)}<br><span class="muted">${esc(f.nombre || '')}</span><br><span class="muted">Siigo ${kg(f.tSg)} · balance ${kg(f.tBal)}${Math.abs(f.vSg - f.vBal) > PESO_TOL && f.tSg && f.tBal ? `<br>pagado Siigo ${$(f.vSg)} · balance ${$(f.vBal)}` : ''}</span>`],
+        ['Material', f => esc(f.mat)], ['kg Siigo', f => fmt(f.kgSg), () => 'n'], ['kg balance', f => fmt(f.kgBal), () => 'n'],
+        ['Diferencia', f => `${f.dif > 0 ? '+' : ''}${fmt(f.dif)}`, f => 'n ' + (f.dif > KG_TOL ? 'mas' : f.dif < -KG_TOL ? 'menos' : '')],
+        ['Estado', f => `<span class="tag ${ESTADO_OK.includes(f.estado) ? 'ok' : ''}">${esc(f.estado)}</span> ${esc(f.pq)}`, () => 'pq'],
+        ['Documentos soporte', f => esc(f.docs)]], 'ced', f => ESTADO_OK.includes(f.estado) ? '' : 'e') : '<div class="ok-msg"><b>Las compras cuadran.</b> Los documentos soporte coinciden con el balance de masas.</div>');
+    document.getElementById('soloErr').onchange = pintar;
+    return;
+  }
+
+  if (vista === 'traza') {
+    const sum = k => R.T.reduce((t, x) => t + x[k], 0);
+    cards.innerHTML = `
+      <div class="card">Mes<b>${mesNombre(R.mes)}</b></div>
+      <div class="card">Entró (balance)<b>${fmt(sum('bal'))} kg</b><span class="muted">rechazo ${kg(sum('rech'))}</span></div>
+      <div class="card">Comprado (Siigo)<b>${fmt(sum('ds'))} kg</b></div>
+      <div class="card">Vendido (Siigo, neto de notas)<b>${fmt(sum('fv'))} kg</b></div>
+      <div class="card">Reportado al SUI<b>${R.hayVentas ? fmt(sum('sui')) + ' kg' : '—'}</b></div>
+      <div class="card ${tErr ? 'bad' : 'ok'}">Materiales con alertas<b>${tErr}</b></div>`;
+    const T = buscar(R.T, q);
+    t.innerHTML = `<p class="muted">Cadena completa por material del SUI: lo que entró al balance (menos rechazo) → lo comprado en Siigo → lo vendido en Siigo → lo reportado al SUI. "Queda" = aprovechado − vendido en el mes (negativo = se vendió inventario de meses anteriores o faltan compras).</p>
+      <table><tr><th>Material</th><th>Entró balance</th><th>Rechazo</th><th>Aprovechado</th><th>Comprado Siigo</th><th>Vendido Siigo</th><th>SUI</th><th>Queda</th><th>$ compra/kg</th><th>$ venta/kg (SUI)</th><th>Alertas</th></tr>
+      ${T.map(x => `<tr class="${x.alertas.length ? 'e' : ''}"><td>${esc(x.mat)}</td><td class="n">${fmt(x.bal)}</td><td class="n">${fmt(x.rech)}</td><td class="n">${fmt(x.aprov)}</td><td class="n">${fmt(x.ds)}</td><td class="n">${fmt(x.fv)}</td><td class="n">${R.hayVentas ? fmt(x.sui) : ''}</td><td class="n ${x.inv < -KG_TOL ? 'mas' : ''}">${fmt(x.inv)}</td><td class="n">${x.pc ? $(x.pc) : ''}</td><td class="n">${x.pv ? $(x.pv) : ''}</td><td>${x.alertas.map(a => `<div>• ${esc(a)}</div>`).join('')}</td></tr>`).join('')}
+      <tr><td><b>Total</b></td>${['bal', 'rech', 'aprov', 'ds', 'fv', 'sui', 'inv'].map(k => `<td class="n"><b>${k === 'sui' && !R.hayVentas ? '' : fmt(sum(k))}</b></td>`).join('')}<td></td><td></td><td></td></tr></table>`;
+    return;
+  }
+
+  if (vista === 'notas') {
+    const N = buscar(R.N, q), nv = R.N.filter(n => n.tipo === 'venta'), nc = R.N.filter(n => n.tipo === 'compra');
+    cards.innerHTML = `
+      <div class="card">Notas crédito de ventas<b>${nv.length}</b><span class="muted">${kg(nv.reduce((t, n) => t + n.kg, 0))} · ${$(nv.reduce((t, n) => t + n.valor, 0))}</span></div>
+      <div class="card ${nv.filter(n => n.anula).length ? 'bad' : ''}">Anulan la factura completa<b>${nv.filter(n => n.anula).length}</b></div>
+      <div class="card ${nv.filter(n => !n.fac).length ? 'bad' : 'ok'}">Sin factura identificada<b>${nv.filter(n => !n.fac).length}</b></div>
+      <div class="card">Notas de ajuste a documentos soporte<b>${nc.length}</b><span class="muted">${kg(nc.reduce((t, n) => t + n.kg, 0))}</span></div>`;
+    if (!R.N.length) { t.innerHTML = '<div class="ok-msg"><b>No hay notas crédito</b> ni notas de ajuste en este reporte de Siigo.</div>'; return; }
+    const suiFac = f => { if (!R.hayVentas || !f) return ''; const s = arch.sui.filas.filter(r => r.fac === f); return s.length ? `En el SUI: ${kg(s.reduce((t, r) => t + r.kg, 0))}` : 'No está en el SUI'; };
+    t.innerHTML = `<p class="muted">Nota crédito de venta: devolución o anulación de una factura (cuenta 4135 al débito). Nota de ajuste de compra: corrige un documento soporte (cuenta 6135 sin débito); ya se descontó en "Compras vs balance".</p>
+      <table><tr><th>Nota</th><th>Tipo</th><th>Fecha</th><th>NIT / cédula</th><th>Productos</th><th>kg</th><th>Valor</th><th>Documento que afecta</th><th>Efecto</th></tr>
+      ${N.map(n => `<tr class="${n.tipo === 'venta' && (!n.fac || n.anula) ? 'e' : 'i'}"><td class="fac">${esc(n.cpb)}</td><td>${n.tipo === 'venta' ? 'Nota crédito venta' : 'Ajuste documento soporte'}</td>
+        <td>${n.fecha ? n.fecha.toLocaleDateString('es-CO') : ''}${n.mes !== R.mes ? `<br><span class="muted">${mesNombre(n.mes)}</span>` : ''}</td><td>${esc(n.nit)}</td>
+        <td>${n.lineas.map(l => `${esc(l.des)} ${fmt(l.kg)} kg`).join('<br>')}</td><td class="n">${fmt(n.kg)}</td><td class="n">${n.valor ? $(n.valor) : ''}</td>
+        <td>${n.tipo === 'venta' ? (n.fac ? `Factura ${esc(n.fac)}<br><span class="muted">por ${esc(n.como)}</span>` : '<span class="tag">No identificada</span> revisar a mano') : (n.refTxt ? `DS ${esc(n.refTxt)}` : '')}</td>
+        <td>${n.tipo === 'venta' ? (n.fac ? `${n.anula ? '<span class="tag">Anula toda la factura</span>' : `Parcial: neto ${kg(n.kgFactura - n.kg)} de ${kg(n.kgFactura)}`}<br>${esc(suiFac(n.fac))}` : '') : 'Descuenta kilos de la compra'}</td></tr>`).join('')}</table>`;
+    return;
+  }
+}
+function pintarMapa() {
+  const claves = arch.siigo && !arch.siigo.error ? [...new Set(arch.siigo.filas.filter(r => esVenta(r) || esCompra(r)).map(r => norm(r.des)))].sort() : [];
+  const mats = [...new Set((arch.sui && !arch.sui.error ? arch.sui.filas.map(r => r.mat) : []).concat(Object.values(CAT), Object.values(MAPA_BASE).flatMap(v => v.split('|').map(x => x.trim()))))].filter(Boolean).sort();
+  const origen = k => k in MAPA_USR ? 'Fijado por usted' : APRENDIDO[k] ? `Aprendido de este mes (${APRENDIDO[k].n} coincidencias)${MAPA_BASE[k] ? ' + base' : ''}` : MAPA_BASE[k] ? 'Base' : 'Sin asignar';
+  document.getElementById('tabla').innerHTML = claves.length ? `<p class="muted">Material del SUI que corresponde a cada producto de Siigo (ventas y compras)${asoc.nombre ? ' para ' + esc(asoc.nombre) : ''}. Se aprende solo de las facturas que coinciden en kilos; si un producto puede ir con dos materiales, sepárelos con | (barra). Lo que usted fije queda guardado en este navegador para esta asociación.</p>
+    <datalist id="mats">${mats.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+    <table id="mapa"><tr><th>Producto en Siigo</th><th>Material SUI</th><th>De dónde sale</th><th></th></tr>${claves.map(k =>
+      `<tr><td>${esc(k)}</td><td><input list="mats" data-k="${esc(k)}" value="${esc(mapaDe(k) || '')}" placeholder="Sin asignar"></td><td class="muted">${origen(k)}</td><td>${k in MAPA_USR ? `<button data-r="${esc(k)}">Volver a automático</button>` : ''}</td></tr>`).join('')}</table>`
+    : '<p class="muted">Suba el reporte de Siigo para ver sus productos.</p>';
+  document.querySelectorAll('#mapa input').forEach(i => i.onchange = () => { const v = i.value.trim(); if (v) MAPA_USR[i.dataset.k] = v; else delete MAPA_USR[i.dataset.k]; guardarMapaUsr(); actualizar(); });
+  document.querySelectorAll('#mapa button[data-r]').forEach(b => b.onclick = () => { delete MAPA_USR[b.dataset.r]; guardarMapaUsr(); actualizar(); });
+}
+
+/* ===================== auditores (solo pro) ===================== */
+async function pintarAuditores() {
+  const t = document.getElementById('tabla');
+  t.innerHTML = '<p class="muted">Cargando…</p>';
+  let d, log;
+  try { d = await api('/auditores'); log = await api('/auditores/log'); } catch (e) { t.innerHTML = `<div class="aviso grave">${esc(e.message)}</div>`; return; }
+  const nomA = id => (d.asociaciones.find(a => a.id === id) || {}).name || ('#' + id);
+  const checks = pref => `<div class="asocs"><label><input type="checkbox" class="${pref}todas" checked> Todas las asociaciones</label>${d.asociaciones.map(a => `<label><input type="checkbox" class="${pref}a" value="${a.id}"> ${esc(a.name)}</label>`).join('')}</div>`;
+  t.innerHTML = `<h3>Agregar auditor</h3>
+    <div class="form"><input id="auEmail" type="email" placeholder="correo@ejemplo.com" style="width:240px"><input id="auNombre" placeholder="Nombre" style="width:200px"><button class="pri" id="auAdd">Agregar</button>
+    <div style="flex-basis:100%"></div>${checks('n')}</div>
+    <p class="muted">El auditor entra en esta misma página con su correo y un código de 6 dígitos que le llega al correo. No tiene contraseña. Puede ver el balance de masas solo de las asociaciones marcadas.</p>
+    <table><tr><th>Correo</th><th>Nombre</th><th>Asociaciones</th><th>Último ingreso</th><th>Estado</th></tr>
+    ${d.auditores.map(a => `<tr class="${a.activo ? '' : 'e'}"><td>${esc(a.email)}</td><td>${esc(a.nombre || '')}</td><td>${a.asociaciones ? a.asociaciones.map(nomA).map(esc).join(', ') : 'Todas'}</td>
+      <td>${a.ultimo_ingreso ? new Date(a.ultimo_ingreso).toLocaleString('es-CO') : 'Nunca'}</td>
+      <td><button data-au="${a.id}" data-act="${a.activo ? 0 : 1}">${a.activo ? 'Quitar acceso' : 'Dar acceso'}</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Todavía no hay auditores.</td></tr>'}</table>
+    <h3 style="margin-top:12px">Últimos movimientos</h3>
+    <table><tr><th>Fecha</th><th>Correo</th><th>Qué hizo</th><th>Detalle</th></tr>${log.slice(0, 60).map(l => `<tr><td>${new Date(l.creado_en).toLocaleString('es-CO')}</td><td>${esc(l.email || (l.detalle && l.detalle.pro ? 'Pro' : ''))}</td><td>${esc({codigo_enviado:'Pidió código', ingreso:'Entró', consulta_balance:'Consultó balance'}[l.accion] || l.accion)}</td><td>${l.detalle && l.detalle.mes ? esc(nomA(l.detalle.asociacion) + ' · ' + mesNombre(l.detalle.mes)) : ''}</td></tr>`).join('')}</table>`;
+  const todas = t.querySelector('.ntodas'), cks = [...t.querySelectorAll('.na')];
+  todas.onchange = () => { if (todas.checked) cks.forEach(c => c.checked = false); };
+  cks.forEach(c => c.onchange = () => { todas.checked = !cks.some(x => x.checked); });
+  document.getElementById('auAdd').onclick = async () => {
+    try { await api('/auditores', {method:'POST', body:JSON.stringify({email:document.getElementById('auEmail').value, nombre:document.getElementById('auNombre').value,
+      asociaciones:todas.checked ? null : cks.filter(c => c.checked).map(c => +c.value)})}); pintarAuditores(); }
+    catch (e) { alert(e.message); }
+  };
+  t.querySelectorAll('button[data-au]').forEach(b => b.onclick = async () => {
+    try { await api('/auditores/' + b.dataset.au, {method:'PUT', body:JSON.stringify({activo:b.dataset.act === '1'})}); pintarAuditores(); } catch (e) { alert(e.message); } });
+}
+
+/* ===================== exportar ===================== */
+function exportar() {
+  const R = resultado; if (!R || R.grave) return;
+  const wb = XLSX.utils.book_new();
+  const hoja = (filas, anchos) => { const ws = XLSX.utils.aoa_to_sheet(filas); ws['!cols'] = anchos.map(w => ({wch:w})); return ws; };
+  const r3 = v => v == null ? null : Math.round(v * 1000) / 1000;
+  XLSX.utils.book_append_sheet(wb, hoja([[`Auditoría Siigo · SUI · Balance — ${mesNombre(R.mes)}`], ['Asociación', `${asoc.nombre}${asoc.nit ? ' (NIT ' + asoc.nit + ')' : ''}`],
+    ['Archivo Siigo', arch.siigo.nombre], ['Archivo SUI', arch.sui && !arch.sui.error ? arch.sui.nombre : 'no se subió'], ['Balance', R.bal ? R.bal.origen : 'no hay'],
+    ['Facturas Siigo / SUI', `${R.sg} / ${R.su}`], ['Cuadran exacto', R.ok], ['kg ventas Siigo / SUI', `${fmt(R.kgSg)} / ${fmt(R.kgSu)}`],
+    ['kg compras Siigo / balance', `${fmt(R.Cres.kgSg)} / ${fmt(R.Cres.kgBal)}`], ['En balance sin documento soporte', R.Cres.sinDs], ['Con documento soporte y sin balance', R.Cres.sinBal],
+    ['Notas crédito / ajuste', R.N.length], [], ...R.avisos.map(x => ['Aviso', x])], [30, 90]), 'Resumen');
+  if (R.hayVentas) {
+    XLSX.utils.book_append_sheet(wb, hoja([['Factura', 'Material', 'kg Siigo', 'kg SUI', 'Diferencia (SUI − Siigo)', 'Causa', 'Por qué', 'Qué corregir en el SUI'],
+      ...R.K.map(k => [k.fac, k.mat, k.kgSg, k.kgSu, r3(k.dif), k.causa, k.pq, k.corregir])], [9, 30, 10, 10, 12, 22, 70, 60]), 'Ventas kilos');
+    XLSX.utils.book_append_sheet(wb, hoja([['Factura', 'Problema', 'Qué pasa', 'Qué corregir en el SUI'], ...R.O.map(o => [o.fac, o.tipo, o.que, o.corregir])], [9, 14, 70, 70]), 'Ventas otros');
+    XLSX.utils.book_append_sheet(wb, hoja([['Factura', 'Estado', 'Producto Siigo', 'kg Siigo', 'Material SUI', 'kg SUI', 'Valor kilo SUI'],
+      ...R.L.map(l => [l.fac, l.estado, l.des, l.kgSg, l.mat, l.kgSu, l.vk ?? null])], [9, 22, 28, 10, 32, 10, 12]), 'Ventas por línea');
+  }
+  XLSX.utils.book_append_sheet(wb, hoja([['Cédula', 'Nombre', 'Material', 'kg Siigo', 'kg balance', 'Rechazo', 'Diferencia (Siigo − balance)', 'Estado', 'Por qué', 'Documentos soporte', 'Pagado Siigo', 'Valor balance'],
+    ...R.C.map(c => [c.ced, c.nombre, c.mat, r3(c.kgSg), r3(c.kgBal), r3(c.rech), r3(c.dif), c.estado, c.pq, c.docs, Math.round(c.vSg), Math.round(c.vBal)])], [13, 30, 26, 10, 10, 9, 12, 26, 60, 30, 13, 13]), 'Compras vs balance');
+  XLSX.utils.book_append_sheet(wb, hoja([['Material', 'Entró balance', 'Rechazo', 'Aprovechado', 'Comprado Siigo', 'Vendido Siigo', 'SUI', 'Queda', '$ compra/kg', '$ venta/kg', 'Alertas'],
+    ...R.T.map(x => [x.mat, r3(x.bal), r3(x.rech), r3(x.aprov), r3(x.ds), r3(x.fv), r3(x.sui), r3(x.inv), x.pc ? Math.round(x.pc * 100) / 100 : null, x.pv ? Math.round(x.pv * 100) / 100 : null, x.alertas.join(' ')])], [30, 12, 10, 12, 12, 12, 12, 12, 11, 11, 80]), 'Trazabilidad');
+  XLSX.utils.book_append_sheet(wb, hoja([['Nota', 'Tipo', 'Fecha', 'NIT / cédula', 'Productos', 'kg', 'Valor', 'Documento que afecta', 'Cómo se identificó', 'Anula toda la factura'],
+    ...R.N.map(n => [n.cpb, n.tipo === 'venta' ? 'Nota crédito venta' : 'Ajuste documento soporte', n.fecha ? n.fecha.toLocaleDateString('es-CO') : '', n.nit,
+      n.lineas.map(l => `${l.des} ${fmt(l.kg)} kg`).join('; '), r3(n.kg), Math.round(n.valor || 0), n.fac || n.refTxt || '', n.como || '', n.tipo === 'venta' ? (n.anula ? 'Sí' : 'No') : ''])], [14, 22, 11, 13, 50, 10, 13, 14, 30, 10]), 'Notas crédito');
+  XLSX.writeFile(wb, `Auditoria - ${(asoc.nombre ? asoc.nombre.slice(0, 40) + ' - ' : '') + mesNombre(R.mes)}.xlsx`.replace(/[\\/:*?"<>|]/g, ''));
+}
+
+/* ===================== carga de archivos ===================== */
+function actualizar() {
+  const nueva = arch.siigo && !arch.siigo.error && arch.siigo.asoc ? arch.siigo.asoc : {nombre:'', nit:''};
+  const cambio = nueva.nit !== asoc.nit; asoc = nueva; if (cambio) { cargarMapaUsr(); balGen = null; }
+  cruzar(); pintar(); traerBalance();
+}
+async function cargar(files, caja) {
+  movidos = [];
+  for (const f of files.slice(0, 3)) {
+    let a; try { a = await leer(f); } catch (e) { a = {nombre:f.name, tipo:caja, error:'No se pudo leer: ' + e.message}; }
+    if (a.tipo === '?') a.tipo = caja;
+    else if (a.tipo !== caja) movidos.push(`"${a.nombre}" es ${({sui:'del SUI', siigo:'de Siigo', bal:'un balance de masas'})[a.tipo]}: lo pasé al cuadro ${({siigo:1, sui:2, bal:3})[a.tipo]}.`);
+    if (!a.error && a.tipo !== 'bal' && !mesesDe(a).length) a.error = 'no trae facturas ni compras con fecha.';
+    if (!a.error && a.tipo === 'bal' && !a.filas.length) a.error = 'no trae registros.';
+    arch[a.tipo] = a;
+  }
+  if (files.length > 3) movidos.push('Se usan máximo tres archivos: Siigo, SUI y balance del mismo mes.');
+  actualizar();
+}
+for (const caja of document.querySelectorAll('.caja')) {
+  const fi = caja.querySelector('input[type=file]'), tipo = caja.dataset.tipo;
+  caja.onclick = () => fi.click();
+  fi.onclick = e => e.stopPropagation();
+  fi.onchange = () => { cargar([...fi.files], tipo); fi.value = ''; };
+  caja.ondragover = e => { e.preventDefault(); caja.classList.add('over'); };
+  caja.ondragleave = () => caja.classList.remove('over');
+  caja.ondrop = e => { e.preventDefault(); caja.classList.remove('over'); cargar([...e.dataTransfer.files], tipo); };
+}
+document.querySelectorAll('#tabs button[data-v]').forEach(b => b.onclick = () => { vista = b.dataset.v; document.querySelectorAll('#tabs button[data-v]').forEach(x => x.classList.toggle('on', x === b)); pintar(); });
+document.getElementById('q').oninput = pintar;
+document.getElementById('exp').onclick = exportar;
+document.getElementById('limpiar').onclick = () => { arch = {siigo:null, sui:null, bal:null}; balGen = null; balAsocSel = ''; movidos = []; actualizar(); };
+cargarMapaUsr();
+iniciar();
+</script>
+</body>
+</html>
