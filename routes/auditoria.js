@@ -29,13 +29,13 @@ async function log(auditorId, accion, detalle, req) {
   } catch (e) { console.error('log auditoria:', e.message); }
 }
 
-// 1) Pedir codigo. Responde siempre lo mismo para no revelar que correos estan registrados.
+// 1) Pedir codigo. Solo a correos registrados y activos; a los demas se les dice que no estan registrados.
 router.post('/codigo', codigoLimiter, asyncRoute(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Escribe un correo válido.' });
-  const ok = { message: 'Si el correo está autorizado, te llegó un código. Revisa tu bandeja (y el spam).' };
+  const ok = { message: 'Te enviamos un código a tu correo. Revisa tu bandeja (y el spam).' };
   const a = (await pool.query('SELECT id, nombre FROM tz_auditores WHERE email = $1 AND activo', [email])).rows[0];
-  if (!a) return res.json(ok);
+  if (!a) return res.status(403).json({ error: 'Este correo no está registrado como auditor. Pide acceso a Genesis Traza.' });
   const code = String(crypto.randomInt(100000, 1000000));
   await pool.query('UPDATE tz_auditores_codigos SET usado = TRUE WHERE auditor_id = $1 AND NOT usado', [a.id]);
   await pool.query(`INSERT INTO tz_auditores_codigos (auditor_id, codigo_hash, expira) VALUES ($1,$2,NOW() + INTERVAL '10 minutes')`, [a.id, hash(code)]);
