@@ -33,26 +33,32 @@ const CLAVE_ENTIDAD = {
   recicladores: 'recicladores', balance_masas: 'balance_masas', microrrutas: 'microrrutas',
   aprovechamiento: 'aprovechamiento', pago_tarifa: 'pago_tarifa', pago_seguridad: 'pago_seguridad',
   recursos: 'recursos', usuarios: 'usuarios', nuaps: 'nuaps', bodegas: 'bodegas', macrorrutas: 'macrorrutas',
-  areas_prestacion: 'areas_prestacion',
+  areas_prestacion: 'areas_prestacion', basculas: 'basculas',
   microrrutas_detalle: 'microrrutas_detalle' // sub-pantalla de Formulario microrrutas
 };
 // Campos que tenia cada pantalla en el sistema original (App_Data/*.xml, gridColsIns): en Registro solo
 // se muestran y se escriben estos. Los demas campos de la tabla (los agrego Pruebas para el SUI) quedan
 // fuera de esta pantalla. Una pantalla que no esta aqui muestra todos sus campos.
 const CAMPOS_ORIGINAL = {
-  recicladores: ['id_centro', 'nro_documento', 'nombre_completo', 'estado', 'fecha_exp_documento', 'fecha_nacimiento', 'direccion', 'telefono', 'tipo_de_vehiculo', 'placa'],
-  numacros: ['id_centro', 'id_localidad', 'cod_numacro'],
+  // + tipo de documento y DANE: los pide el SUI (Relación de miembros y Balance de masas).
+  recicladores: ['id_centro', 'id_tipo_identificacion', 'nro_documento', 'nombre_completo', 'cod_departamento_dane', 'cod_municipio_dane', 'estado', 'fecha_exp_documento', 'fecha_nacimiento', 'direccion', 'telefono', 'tipo_de_vehiculo', 'placa', 'doc_operario'],
+  numacros: ['id_centro', 'id_localidad', 'cod_numacro', 'id_nuap', 'nombre_macrorruta', 'fecha_inicio_operacion', 'id_estado', 'fecha_estado'],
   localidades: ['desc_localidad', 'ciudad'],
   tipos_material: ['cod_tipo_material', 'desc_familia', 'desc_tipo_material'],
-  centros: ['cod_centro', 'desc_centro', 'link_dashboard'],
-  usuarios: ['id_centro', 'id_numacro', 'nuis_nuid', 'direccion_usuario', 'id_usuario_uso', 'id_usuario_tipo', 'id_usuario_multiusuario'],
+  // El destino del rechazo es fijo por asociación (lo pone el administrador; SOLO_ADMIN lo oculta a la asociación).
+  centros: ['cod_centro', 'desc_centro', 'id_tipo_destino', 'numero_sitio_destino', 'link_dashboard'],
+  usuarios: ['id_centro', 'id_numacro', 'nuis_nuid', 'direccion_usuario', 'id_usuario_uso', 'id_usuario_tipo', 'id_usuario_multiusuario',
+    'nuap_rna', 'id_usuario_ubicacion', 'id_usuario_clase_de_uso', 'id_usuario_tipo_de_aforo'], // los 4 ultimos: Suscriptores aforados (SUI 11)
   microrrutas_detalle: ['id_formulario_microrruta', 'desc_microrruta', 'id_tipo_microrruta', 'direccion_inicio', 'hora_inicio', 'direccion_finalizacion', 'hora_finalizacion',
     'distancia_via_no_pavimentada', 'distancia_via_pavimentada', 'frecuencia_semanal', 'dias_frecuencia', 'id_estacion_transferencia'],
-  aprovechamiento: ['id_centro', 'periodo', 'id_usuario', 'id_numacro', 'toneladas'],
-  recursos: ['id_centro', 'fecha', 'nuap', 'operador', 'valor'],
+  aprovechamiento: ['id_centro', 'periodo', 'id_usuario', 'id_numacro', 'toneladas', 'dinc_incentivo'],
+  recursos: ['id_centro', 'fecha', 'nuap', 'operador', 'periodo_pago', 'valor'],
   // Sin "Macrorruta": en Registro la ruta es el Numacro (las macrorrutas son de Pruebas).
   balance_masas: ['id_centro', 'id_reciclador', 'id_tipo_material', 'id_numacro', 'id_bodega', 'fecha', 'cantidad', 'valor', 'cantidad_rechazo', 'cantidad_nosui'],
-  bodegas: ['id_centro', 'cod_bodega', 'desc_bodega', 'direccion', 'desc_ubicacion', 'fecha_inicio_operaciones']
+  bodegas: ['id_centro', 'cod_bodega', 'desc_bodega', 'direccion', 'desc_ubicacion', 'fecha_inicio_operaciones',
+    // Registro de ECA del SUI (4)
+    'id_nuap', 'informacion_complementaria', 'longitud', 'latitud', 'id_propietario_predio', 'id_tipo_contrato', 'capacidad_operacion_ton_mes',
+    'capacidad_almacenamiento_m3', 'capacidad_almacenamiento_ton', 'id_uso_suelo_compatible', 'id_uso_suelo', 'id_estado', 'fecha_estado']
 };
 // ECAs: una asociacion puede tener varias (pantalla "ECAs"). A cada trabajador se le dice a cuales
 // tiene acceso (gt_usuario_ecas); sin ninguna marcada = todas las de su asociacion.
@@ -77,7 +83,8 @@ function soloOriginales(key, body) {
 }
 
 // Sub-pantallas: se permiten si el perfil tiene la pantalla principal.
-const PERMISO_DE = { microrrutas_detalle: 'microrrutas' };
+// Básculas va con las ECAs; los reportes SUI, con la descarga para el validador.
+const PERMISO_DE = { microrrutas_detalle: 'microrrutas', basculas: 'bodegas', reportes_sui: 'validador_bm' };
 
 // Pantallas de "Tablas de referencia" que son listas de codigos (tz_catalogos, por categoria).
 const CLAVE_CATALOGO = {
@@ -201,7 +208,7 @@ router.get('/menu', guard(async (req, res) => {
   const out = [];
   for (const it of items) {
     const todos = subs.filter((x) => x.id_menu === it.id);
-    const visibles = todos.filter((x) => req.sis.claves.has(x.clave));
+    const visibles = todos.filter((x) => tiene(req, x.clave));
     if (todos.length && !visibles.length) continue;
     out.push({ descripcion: it.descripcion, clave: it.clave, submenu: visibles.map((x) => ({ descripcion: x.descripcion, clave: x.clave })) });
   }
@@ -317,6 +324,7 @@ router.get('/datos/:clave', guard(async (req, res) => {
     }
   });
   if (key === 'recicladores') cols.push('t.foto_url');
+  if (key === 'basculas') cols.push('(t.certificado_url IS NOT NULL) AS tiene_certificado');
   const cond = condCentros(key, entity);
   let ids = req.sis.idsCentros;
   if (cond && req.query.id_centro) {
@@ -333,7 +341,7 @@ router.get('/datos/:clave', guard(async (req, res) => {
     filtros.push('t.id_formulario_microrruta = $' + params.length);
   }
   // Trabajador con ECAs asignadas: solo esas ECAs y el balance registrado en ellas.
-  if (req.sis.ecas && (key === 'bodegas' || key === 'balance_masas')) {
+  if (req.sis.ecas && (key === 'bodegas' || key === 'balance_masas' || key === 'basculas')) {
     params.push(req.sis.ecas);
     filtros.push((key === 'bodegas' ? 't.id' : 't.id_bodega') + ' = ANY($' + params.length + '::int[])');
   }
@@ -352,7 +360,7 @@ async function filaVisible(req, key, entity, id) {
     ? await pool.query(`SELECT t.* FROM ${entity.table} t WHERE t.id = $2 AND ${cond}`, [req.sis.idsCentros, id])
     : await pool.query(`SELECT t.* FROM ${entity.table} t WHERE t.id = $1`, [id]);
   const fila = r.rows[0] || null;
-  if (fila && req.sis.ecas && ((key === 'bodegas' && !ecaPermitida(req, fila.id)) || (key === 'balance_masas' && !ecaPermitida(req, fila.id_bodega)))) return null;
+  if (fila && req.sis.ecas && ((key === 'bodegas' && !ecaPermitida(req, fila.id)) || ((key === 'balance_masas' || key === 'basculas') && !ecaPermitida(req, fila.id_bodega)))) return null;
   return fila;
 }
 
@@ -393,7 +401,7 @@ router.post('/datos/:clave', guard(async (req, res) => {
       return res.status(403).json({ error: `Esta asociación puede tener ${lim.max_ecas} ECA${lim.max_ecas === 1 ? '' : 's'} y ya ${lim.usadas === 1 ? 'tiene 1' : 'tiene ' + lim.usadas}. Para crear más, pídele a Genesis que amplíe el cupo.` });
     }
   }
-  if (req.sis.ecas && key === 'balance_masas' && !ecaPermitida(req, body.id_bodega)) return res.status(403).json({ error: 'Elige una de las ECAs que tienes asignadas.' });
+  if (req.sis.ecas && (key === 'balance_masas' || key === 'basculas') && !ecaPermitida(req, body.id_bodega)) return res.status(403).json({ error: 'Elige una de las ECAs que tienes asignadas.' });
   const v = await validateRecord(ENTITIES, key, body);
   if (v.errors.length) return sendErrores(res, v.errors);
   let datos = v.values;
@@ -984,7 +992,12 @@ router.get('/documentos/:id/descargar', guard(async (req, res) => {
   const d = (await pool.query('SELECT id, grupo, id_centro, nombre, archivo_url FROM gt_documentos WHERE id = $1', [parseId(req.params.id)])).rows[0];
   const visible = d && (d.grupo === 'referencia' ? tiene(req, 'documentos_referencia') : (tiene(req, 'documentos_asociaciones') && req.sis.idsCentros.includes(d.id_centro)));
   if (!visible) return res.status(404).json({ error: 'Documento no encontrado.' });
-  const m = /\/(image|raw|video)\/upload\/(?:v\d+\/)?(.+)$/.exec(d.archivo_url);
+  await enviarArchivo(res, d.archivo_url, d.nombre || 'documento');
+}));
+// Reenvia un archivo de Cloudinary con su nombre original (URL firmada: Cloudinary no deja abrir PDFs
+// por enlace publico).
+async function enviarArchivo(res, archivoUrl, nombreBase) {
+  const m = /\/(image|raw|video)\/upload\/(?:v\d+\/)?(.+)$/.exec(archivoUrl);
   if (!m) return res.status(500).json({ error: 'No se pudo ubicar el archivo.' });
   const tipo = m[1];
   let publicId = decodeURIComponent(m[2]), formato = '';
@@ -992,13 +1005,36 @@ router.get('/documentos/:id/descargar', guard(async (req, res) => {
   const url = cloudinary.utils.private_download_url(publicId, formato, { resource_type: tipo, type: 'upload' });
   const r = await fetch(url);
   if (!r.ok) return res.status(502).json({ error: 'No se pudo descargar el archivo del almacenamiento.' });
-  const ext = (/\.([a-z0-9]+)$/i.exec(d.archivo_url) || [])[1] || formato || '';
-  let nombre = String(d.nombre || 'documento').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim();
+  const ext = (/\.([a-z0-9]+)$/i.exec(archivoUrl) || [])[1] || formato || '';
+  let nombre = String(nombreBase).replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim();
   if (ext && !nombre.toLowerCase().endsWith('.' + ext.toLowerCase())) nombre += '.' + ext;
   res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition'); // la pagina (otro dominio) lee el nombre
   res.setHeader('Content-Type', r.headers.get('content-type') || 'application/octet-stream');
   res.setHeader('Content-Disposition', `attachment; filename="${nombre.replace(/[^\x20-\x7E]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
   res.send(Buffer.from(await r.arrayBuffer()));
+}
+
+// ---- Básculas (SUI 15): certificado de calibración en PDF, uno por báscula ----
+async function basculaVisible(req, res, accion) {
+  if (accion && !puede(req, 'basculas', accion)) { res.status(403).json({ error: NO_PUEDE[accion] }); return null; }
+  if (!accion && !tiene(req, 'basculas')) { res.status(403).json({ error: 'Tu perfil no tiene acceso a esta opción.' }); return null; }
+  const b = (await pool.query('SELECT id, id_bodega, numero_serie, certificado_url, certificado_nombre FROM tz_basculas WHERE id = $1 AND id_centro = ANY($2::int[])',
+    [parseId(req.params.id), req.sis.idsCentros])).rows[0];
+  if (!b || (b.id_bodega && !ecaPermitida(req, b.id_bodega))) { res.status(404).json({ error: 'Báscula no encontrada.' }); return null; }
+  return b;
+}
+router.post('/basculas/:id/certificado', uploadDoc.single('file'), guard(async (req, res) => {
+  const b = await basculaVisible(req, res, 'editar'); if (!b) return;
+  if (!req.file || !/\.pdf$/i.test(req.file.originalname || '')) return res.status(400).json({ error: 'Sube el certificado en PDF (máximo 10 MB).' });
+  const url = await subirArchivo(req.file.buffer, 'genesis/certificados_basculas');
+  await pool.query('UPDATE tz_basculas SET certificado_url = $1, certificado_nombre = $2 WHERE id = $3', [url, String(req.file.originalname).slice(0, 255), b.id]);
+  await logActivity(req.user.id, 'sistema_certificado_bascula', { id: b.id }, req.ip);
+  res.json({ message: 'Certificado guardado.' });
+}));
+router.get('/basculas/:id/certificado', guard(async (req, res) => {
+  const b = await basculaVisible(req, res, null); if (!b) return;
+  if (!b.certificado_url) return res.status(404).json({ error: 'Esta báscula no tiene certificado.' });
+  await enviarArchivo(res, b.certificado_url, b.certificado_nombre || ('certificado_bascula_' + (b.numero_serie || b.id)));
 }));
 
 // Documentos de referencia: generales (normas, formatos). Los suben los perfiles de todas las asociaciones.
@@ -1063,7 +1099,12 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
             CASE WHEN NOT $5::boolean OR COALESCE(r.es_indeterminado, FALSE) THEN COALESCE(bm.cantidad_rechazo, 0) ELSE 0 END AS rech,
             bm.fecha, b.cod_bodega AS nueca, nm.cod_numacro AS numacro,
             ((EXTRACT(DAY FROM bm.fecha)::int - 1 + EXTRACT(DOW FROM date_trunc('month', bm.fecha))::int) / 7) + 1 AS semana,
-            r.nro_documento,
+            -- Vehiculo de la asociacion: va la cedula del operario que lo maneja y la placa del vehiculo
+            -- (sin espacios ni guiones). Zorros y demas: documento del reciclador y placa 999.
+            COALESCE(NULLIF(r.doc_operario, ''), r.nro_documento) AS nro_documento,
+            CASE WHEN NULLIF(r.doc_operario, '') IS NOT NULL THEN NULLIF(regexp_replace(upper(COALESCE(r.placa, '')), '[^A-Z0-9]', '', 'g'), '') END AS placa_vehiculo,
+            -- Codigos del SUI: tipo de documento del reciclador y destino del rechazo fijo de la asociacion.
+            ti.codigo AS tipo_ident, dr.codigo AS tipo_destino, c.numero_sitio_destino AS sitio,
             COALESCE(tm.cod_tipo_material_padre, CASE WHEN length(tm.cod_tipo_material) = 4 THEN left(tm.cod_tipo_material, 3) ELSE tm.cod_tipo_material END) AS tipo_material,
             bm.rechazo_estimado,
             c.desc_centro AS asociacion, r.nombre_completo,
@@ -1074,6 +1115,8 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
      FROM tz_formulario_balance_masas bm
      JOIN tz_centros c ON c.id = bm.id_centro
      LEFT JOIN tz_recicladores r ON r.id = bm.id_reciclador
+     LEFT JOIN tz_catalogos ti ON ti.id = r.id_tipo_identificacion
+     LEFT JOIN tz_catalogos dr ON dr.id = c.id_tipo_destino
      LEFT JOIN tz_tipos_material tm ON tm.id = bm.id_tipo_material
      LEFT JOIN tz_tipos_material p ON p.cod_tipo_material = COALESCE(tm.cod_tipo_material_padre, CASE WHEN length(tm.cod_tipo_material) = 4 THEN left(tm.cod_tipo_material, 3) ELSE tm.cod_tipo_material END)
      LEFT JOIN tz_bodegas b ON b.id = bm.id_bodega
@@ -1087,6 +1130,163 @@ router.get('/validador/balance', exigir('validador_bm'), guard(async (req, res) 
      ORDER BY x.fecha, x._orden_nombre, x._orden_mat, x.id LIMIT 20000`,
     [ids, desde, hasta, req.sis.ecas, nosui]);
   res.json(r.rows);
+}));
+
+// ============================== Reportes SUI (Anexo A, Res. SSPD 20211000650805) ==============================
+// Un reporte por cargue del prestador, con las columnas y codigos del Anexo A. Nunca se inventa un dato:
+// cada fila a la que le falte algo obligatorio sale en "faltantes" y la pagina no deja descargar el CSV.
+// Fechas DD-MM-AAAA y periodos MM-AAAA como pide el Anexo; los codigos son los del catalogo (no el id).
+const fechaSui = (ymd) => (ymd ? String(ymd).slice(8, 10) + '-' + String(ymd).slice(5, 7) + '-' + String(ymd).slice(0, 4) : '');
+const periodoSui = (ym) => (/^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym).slice(5, 7) + '-' + String(ym).slice(0, 4) : (ym || ''));
+const soloDigitos = (v) => String(v == null ? '' : v).replace(/\D/g, '');
+const REPORTES_SUI = {
+  areas: {
+    titulo: '2. Registro de áreas de prestación (NUAP)', periodicidad: 'Al registrar y cada vez que inicie una nueva área',
+    columnas: ['Departamento', 'Municipio', 'Nombre del área de prestación', 'Fecha de entrada en operación'],
+    sql: `SELECT n.cod_nuap AS ref, n.cod_departamento_dane, n.cod_municipio_dane, n.nombre_area, n.fecha_entrada_operacion
+          FROM tz_nuaps n WHERE n.id_centro = ANY($1::int[]) ORDER BY n.cod_nuap`,
+    fila: (r) => [r.cod_departamento_dane, r.cod_municipio_dane, r.nombre_area, fechaSui(r.fecha_entrada_operacion)],
+    exigir: ['Departamento', 'Municipio', 'Nombre del área de prestación', 'Fecha de entrada en operación'], pantalla: 'Nuaps'
+  },
+  ecas: {
+    titulo: '4. Registro de estaciones de clasificación (ECA)', periodicidad: 'Al registrar y cada vez que inicie una nueva ECA',
+    columnas: ['NUAP', 'Nombre de la ECA', 'Fecha de inicio de operaciones', 'Dirección', 'Información complementaria', 'Longitud', 'Latitud',
+      'Propietario predio', 'Tipo de contrato', 'Capacidad de operación (Ton/mes)', 'Capacidad de almacenamiento (m3)', 'Capacidad de almacenamiento (Ton)',
+      'Uso del suelo compatible', 'Uso del suelo del predio'],
+    sql: `SELECT b.desc_bodega AS ref, n.cod_nuap, b.desc_bodega, b.fecha_inicio_operaciones, b.direccion, b.informacion_complementaria, b.longitud, b.latitud,
+                 pp.codigo AS propietario, tc.codigo AS contrato, b.capacidad_operacion_ton_mes, b.capacidad_almacenamiento_m3, b.capacidad_almacenamiento_ton,
+                 sc.codigo AS compatible, us.codigo AS uso
+          FROM tz_bodegas b LEFT JOIN tz_nuaps n ON n.id = b.id_nuap
+          LEFT JOIN tz_catalogos pp ON pp.id = b.id_propietario_predio LEFT JOIN tz_catalogos tc ON tc.id = b.id_tipo_contrato
+          LEFT JOIN tz_catalogos sc ON sc.id = b.id_uso_suelo_compatible LEFT JOIN tz_catalogos us ON us.id = b.id_uso_suelo
+          WHERE b.id_centro = ANY($1::int[]) AND ($2::int[] IS NULL OR b.id = ANY($2::int[])) ORDER BY b.desc_bodega`,
+    eca: true,
+    fila: (r) => [r.cod_nuap, r.desc_bodega, fechaSui(r.fecha_inicio_operaciones), r.direccion, r.informacion_complementaria || '', numSui(r.longitud), numSui(r.latitud),
+      r.propietario, r.contrato, numSui(r.capacidad_operacion_ton_mes), numSui(r.capacidad_almacenamiento_m3), numSui(r.capacidad_almacenamiento_ton), r.compatible, r.uso],
+    exigir: ['NUAP', 'Nombre de la ECA', 'Fecha de inicio de operaciones', 'Dirección', 'Longitud', 'Latitud', 'Propietario predio', 'Tipo de contrato',
+      'Capacidad de operación (Ton/mes)', 'Capacidad de almacenamiento (m3)', 'Capacidad de almacenamiento (Ton)', 'Uso del suelo compatible', 'Uso del suelo del predio'],
+    pantalla: 'ECAs'
+  },
+  macrorrutas: {
+    titulo: '6. Registro de macrorrutas', periodicidad: 'Al registrar y cada vez que inicie una nueva macrorruta',
+    columnas: ['NUAP', 'Nombre de la macrorruta', 'Fecha de inicio de operación de la macrorruta'],
+    sql: `SELECT m.cod_numacro AS ref, n.cod_nuap, m.nombre_macrorruta, m.fecha_inicio_operacion
+          FROM tz_numacros m LEFT JOIN tz_nuaps n ON n.id = m.id_nuap WHERE m.id_centro = ANY($1::int[]) ORDER BY m.cod_numacro`,
+    fila: (r) => [r.cod_nuap, r.nombre_macrorruta, fechaSui(r.fecha_inicio_operacion)],
+    exigir: ['NUAP', 'Nombre de la macrorruta', 'Fecha de inicio de operación de la macrorruta'], pantalla: 'Numacros'
+  },
+  usuarios: {
+    titulo: '8. Base de datos de usuarios', periodicidad: 'Semestral: 20 de agosto (1.er semestre) y 20 de febrero (2.º semestre)',
+    columnas: ['NUMACRO', 'NUIS - NUID', 'Dirección del suscriptor', 'Uso del usuario', 'Tipo de usuario', 'Usuario Multiusuario'],
+    sql: `SELECT u.nuis_nuid AS ref, m.cod_numacro, u.nuis_nuid, u.direccion_usuario, uu.codigo AS uso, ut.codigo AS tipo, um.codigo AS multi
+          FROM tz_usuarios u LEFT JOIN tz_numacros m ON m.id = u.id_numacro
+          LEFT JOIN tz_catalogos uu ON uu.id = u.id_usuario_uso LEFT JOIN tz_catalogos ut ON ut.id = u.id_usuario_tipo
+          LEFT JOIN tz_catalogos um ON um.id = u.id_usuario_multiusuario
+          WHERE u.id_centro = ANY($1::int[]) ORDER BY m.cod_numacro, u.nuis_nuid`,
+    // Residencial (1): el tipo de usuario va vacío. No residencial: gran (1) o pequeño (2) generador.
+    fila: (r) => [r.cod_numacro, r.nuis_nuid, r.direccion_usuario, r.uso, r.uso === '1' ? '' : (r.tipo === '0' ? '' : r.tipo), r.multi],
+    exigir: ['NUMACRO', 'NUIS - NUID', 'Dirección del suscriptor', 'Uso del usuario', 'Usuario Multiusuario'],
+    extra: (r) => (r.uso && r.uso !== '1' && !['1', '2'].includes(r.tipo) ? 'Tipo de usuario (gran o pequeño generador, por no ser residencial)' : null),
+    pantalla: 'Usuarios'
+  },
+  miembros: {
+    titulo: '9. Relación de miembros de la organización', periodicidad: 'Semestral: 20 de agosto y 20 de febrero (un solo reporte con todos los miembros)',
+    columnas: ['Departamento (DANE)', 'Municipio (DANE)', 'Tipo de identificación', 'Número de identificación', 'Nombre del miembro'],
+    sql: `SELECT r.nombre_completo AS ref, r.cod_departamento_dane, r.cod_municipio_dane, ti.codigo AS tipo, r.nro_documento, r.nombre_completo
+          FROM tz_recicladores r LEFT JOIN tz_catalogos ti ON ti.id = r.id_tipo_identificacion
+          WHERE r.id_centro = ANY($1::int[]) AND NOT r.es_indeterminado AND COALESCE(lower(r.estado), 'activo') <> 'inactivo'
+            AND NULLIF(r.doc_operario, '') IS NULL  -- los vehiculos de la asociacion no son miembros
+          ORDER BY r.nombre_completo`,
+    fila: (r) => [r.cod_departamento_dane, r.cod_municipio_dane, r.tipo, soloDigitos(r.nro_documento), r.nombre_completo],
+    exigir: ['Departamento (DANE)', 'Municipio (DANE)', 'Tipo de identificación', 'Número de identificación', 'Nombre del miembro'], pantalla: 'Recicladores'
+  },
+  recursos: {
+    titulo: '10. Recepción de recursos de aprovechamiento', periodicidad: 'Mensual: día 20 del mes siguiente', porMes: true,
+    columnas: ['NUAP', 'ID del prestador de recolección y transporte de RNA', 'Periodo para el cual corresponde el pago', 'Valor recibido', 'Fecha de recepción de recursos'],
+    sql: `SELECT to_char(f.fecha, 'YYYY-MM-DD') AS ref, f.nuap, f.operador, f.periodo_pago, f.valor, f.fecha
+          FROM tz_formulario_recursos f WHERE f.id_centro = ANY($1::int[]) AND to_char(f.fecha, 'YYYY-MM') = $2 ORDER BY f.fecha`,
+    // Pesos sin decimales (redondeado).
+    fila: (r) => [r.nuap, r.operador, periodoSui(r.periodo_pago), r.valor == null ? '' : String(Math.round(Number(r.valor))), fechaSui(r.fecha)],
+    exigir: ['NUAP', 'ID del prestador de recolección y transporte de RNA', 'Periodo para el cual corresponde el pago', 'Valor recibido', 'Fecha de recepción de recursos'],
+    extra: (r) => (r.operador && !/^\d+$/.test(String(r.operador).trim()) ? 'ID del prestador de RNA: debe ser el número que le asignó la Superservicios, no el nombre' : null),
+    pantalla: 'Formulario recursos'
+  },
+  aforados: {
+    titulo: '11. Suscriptores aforados', periodicidad: 'Mensual: tercer día hábil del mes siguiente', porMes: true,
+    columnas: ['NUIS - NUID', 'NUMACRO', 'NUAP del prestador de recolección y transporte de no aprovechables', 'Código de ubicación', 'Código clase de uso', 'Tipo de aforo',
+      'Toneladas de residuos efectivamente aprovechados'],
+    // Todos los aforados (tipo de aforo 2, 3 o 4), aunque ese mes tengan 0 toneladas.
+    sql: `SELECT u.nuis_nuid AS ref, u.nuis_nuid, m.cod_numacro, u.nuap_rna, ub.codigo AS ubic, cu.codigo AS clase, ta.codigo AS aforo,
+                 COALESCE((SELECT SUM(a.toneladas) FROM tz_formulario_aprovechamiento a WHERE a.id_usuario = u.id AND a.periodo = $2), 0) AS ton
+          FROM tz_usuarios u LEFT JOIN tz_numacros m ON m.id = u.id_numacro
+          LEFT JOIN tz_catalogos ub ON ub.id = u.id_usuario_ubicacion LEFT JOIN tz_catalogos cu ON cu.id = u.id_usuario_clase_de_uso
+          JOIN tz_catalogos ta ON ta.id = u.id_usuario_tipo_de_aforo AND ta.codigo IN ('2', '3', '4')
+          WHERE u.id_centro = ANY($1::int[]) ORDER BY m.cod_numacro, u.nuis_nuid`,
+    fila: (r) => [r.nuis_nuid, r.cod_numacro, r.nuap_rna, r.ubic === '0' ? '' : r.ubic, r.clase === '0' ? '' : r.clase, r.aforo, numSui(r.ton, 4)],
+    exigir: ['NUIS - NUID', 'NUMACRO', 'NUAP del prestador de recolección y transporte de no aprovechables', 'Código de ubicación', 'Código clase de uso', 'Tipo de aforo'],
+    pantalla: 'Usuarios (campos de aforo)'
+  },
+  dinc: {
+    titulo: '12. Suscriptores beneficiarios del incentivo DINC', periodicidad: 'Mensual: tercer día hábil del mes siguiente', porMes: true,
+    columnas: ['NUMACRO', 'NUIS - NUID', 'Incentivo a la separación en la fuente a otorgar'],
+    sql: `SELECT u.nuis_nuid AS ref, m.cod_numacro, u.nuis_nuid, SUM(a.dinc_incentivo) AS dinc
+          FROM tz_formulario_aprovechamiento a JOIN tz_usuarios u ON u.id = a.id_usuario LEFT JOIN tz_numacros m ON m.id = COALESCE(a.id_numacro, u.id_numacro)
+          WHERE a.id_centro = ANY($1::int[]) AND a.periodo = $2 AND COALESCE(a.dinc_incentivo, 0) > 0
+          GROUP BY u.nuis_nuid, m.cod_numacro ORDER BY m.cod_numacro, u.nuis_nuid`,
+    fila: (r) => [r.cod_numacro, r.nuis_nuid, numSui(r.dinc, 2)],
+    exigir: ['NUMACRO', 'NUIS - NUID', 'Incentivo a la separación en la fuente a otorgar'], pantalla: 'Formulario aforados aprovechamiento'
+  },
+  basculas: {
+    titulo: '15. Básculas de la actividad de aprovechamiento', periodicidad: 'Anual: 20 de febrero del año siguiente (con el certificado de calibración en PDF)',
+    columnas: ['NUECA', 'Número de serie de la báscula', 'Marca', 'Fecha de compra de la báscula', 'Capacidad (Kg)', '¿Le ha realizado calibración a esta báscula?',
+      'Fecha último mantenimiento preventivo o correctivo', 'Fecha de la última calibración', 'Nombre de la entidad que realizó última calibración', 'NIT de la entidad que realizó última calibración'],
+    sql: `SELECT s.numero_serie AS ref, b.cod_bodega, s.numero_serie, s.marca, s.fecha_compra, s.capacidad_kg, sc.descripcion AS calibrada,
+                 s.fecha_ultimo_mantenimiento, s.fecha_ultima_calibracion, s.entidad_calibracion, s.nit_entidad_calibracion, s.certificado_url
+          FROM tz_basculas s LEFT JOIN tz_bodegas b ON b.id = s.id_bodega LEFT JOIN tz_catalogos sc ON sc.id = s.id_calibrada
+          WHERE s.id_centro = ANY($1::int[]) AND ($2::int[] IS NULL OR s.id_bodega = ANY($2::int[])) ORDER BY b.cod_bodega, s.numero_serie`,
+    eca: true,
+    fila: (r) => [r.cod_bodega, r.numero_serie, r.marca, fechaSui(r.fecha_compra), numSui(r.capacidad_kg), r.calibrada ? (/^s/i.test(r.calibrada) ? 'SI' : 'NO') : '',
+      fechaSui(r.fecha_ultimo_mantenimiento), fechaSui(r.fecha_ultima_calibracion), r.entidad_calibracion || '', soloDigitos(r.nit_entidad_calibracion)],
+    exigir: ['NUECA', 'Número de serie de la báscula', 'Marca', 'Fecha de compra de la báscula', 'Capacidad (Kg)', '¿Le ha realizado calibración a esta báscula?',
+      'Fecha último mantenimiento preventivo o correctivo'],
+    extra: (r) => (r.certificado_url ? null : 'Certificado de calibración en PDF (el SUI lo pide adjunto)'),
+    pantalla: 'Básculas'
+  }
+};
+function numSui(v, dec) {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  if (dec === undefined) return String(n);
+  const t = n.toFixed(dec);
+  return t.indexOf('.') >= 0 ? t.replace(/\.?0+$/, '') : t;
+}
+
+// GET /sistema/sui/reportes -> lista de reportes
+router.get('/sui/reportes', exigir('reportes_sui'), (req, res) => {
+  res.json(Object.entries(REPORTES_SUI).map(([k, r]) => ({ clave: k, titulo: r.titulo, periodicidad: r.periodicidad, porMes: !!r.porMes, pantalla: r.pantalla })));
+});
+// GET /sistema/sui/reporte/:clave?id_centro=&periodo=YYYY-MM -> { columnas, filas, faltantes }
+router.get('/sui/reporte/:clave', exigir('reportes_sui'), guard(async (req, res) => {
+  const rep = own(REPORTES_SUI, req.params.clave) ? REPORTES_SUI[req.params.clave] : null;
+  if (!rep) return res.status(404).json({ error: 'Reporte no encontrado.' });
+  const idCentro = Number(req.query.id_centro);
+  if (!req.sis.idsCentros.includes(idCentro)) return res.status(400).json({ error: 'Elige la asociación.' });
+  const periodo = String(req.query.periodo || '');
+  if (rep.porMes && !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo)) return res.status(400).json({ error: 'Elige el mes del reporte.' });
+  const params = [[idCentro]];
+  if (rep.eca) params.push(req.sis.ecas);
+  if (rep.porMes) params.push(periodo);
+  const rows = (await pool.query(rep.sql, params)).rows;
+  const filas = [], faltantes = [];
+  rows.forEach((r, i) => {
+    const f = rep.fila(r).map((v) => (v === null || v === undefined ? '' : String(v)));
+    const falta = rep.exigir.filter((c) => f[rep.columnas.indexOf(c)] === '');
+    const ex = rep.extra && rep.extra(r);
+    if (ex) falta.push(ex);
+    if (falta.length) faltantes.push({ fila: i + 1, ref: r.ref || '', falta });
+    filas.push(f);
+  });
+  res.json({ titulo: rep.titulo, periodicidad: rep.periodicidad, pantalla: rep.pantalla, columnas: rep.columnas, filas, faltantes });
 }));
 
 // GET /sistema/validador/opciones[?id_centro] -> listas para corregir celdas en la hoja del validador

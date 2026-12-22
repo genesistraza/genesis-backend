@@ -69,7 +69,8 @@ function cleanField(entity, f, raw, maxLens) {
   switch (f.type) {
     case 'text': {
       let s = String(raw).trim();
-      if (f.name === 'nro_documento') s = s.replace(/[.\s,]/g, '');
+      if (f.name === 'nro_documento' || f.name === 'doc_operario') s = s.replace(/[.\s,]/g, '');
+      if (f.name === 'doc_operario' && !/^\d{5,11}$/.test(s)) return fail(f, 'debe ser una cédula de 5 a 11 dígitos.');
       if (f.name === 'nit') s = s.replace(/[.\s]/g, '');
       if (f.name === 'placa') s = s.toUpperCase();
       const max = maxLens.get(entity.table + '.' + f.name) || 2000;
@@ -138,6 +139,8 @@ const CROSS = {
     }
   },
   recicladores(m, errors) {
+    dane(m, errors);
+    if (m.doc_operario && !m.placa) errors.push('Un vehículo con operario necesita su placa.');
     if (m.fecha_nacimiento && m.fecha_nacimiento > addYears(todayCO(), -14)) errors.push('El reciclador debe tener al menos 14 años.');
     if (m.fecha_nacimiento && m.fecha_exp_documento && m.fecha_exp_documento <= m.fecha_nacimiento) {
       errors.push('La fecha de expedición del documento debe ser posterior a la fecha de nacimiento.');
@@ -152,8 +155,24 @@ const CROSS = {
   },
   microrrutas_detalle(m, errors) {
     if (m.hora_inicio && m.hora_finalizacion && m.hora_finalizacion <= m.hora_inicio) errors.push('La hora de fin debe ser posterior a la de inicio.');
-  }
+  },
+  // SUI 15: la calibración es opcional (si la báscula aún no la requiere), pero si hay fecha van la
+  // entidad y su NIT; las fechas no pueden ser anteriores a la compra.
+  basculas(m, errors) {
+    if (m.capacidad_kg != null && !(Number(m.capacidad_kg) > 0)) errors.push('La capacidad debe ser mayor que 0 kg.');
+    if (m.fecha_ultima_calibracion && (!m.entidad_calibracion || !m.nit_entidad_calibracion)) errors.push('Si hay fecha de última calibración, escribe la entidad que calibró y su NIT.');
+    if (!m.fecha_ultima_calibracion && (m.entidad_calibracion || m.nit_entidad_calibracion)) errors.push('Escribe la fecha de la última calibración.');
+    if (m.nit_entidad_calibracion && !/^\d{6,10}$/.test(String(m.nit_entidad_calibracion))) errors.push('El NIT de la entidad que calibró va sin puntos, guiones ni dígito de verificación (6 a 10 números).');
+    if (m.fecha_compra && m.fecha_ultima_calibracion && m.fecha_ultima_calibracion < m.fecha_compra) errors.push('La calibración no puede ser anterior a la compra.');
+    if (m.fecha_compra && m.fecha_ultimo_mantenimiento && m.fecha_ultimo_mantenimiento < m.fecha_compra) errors.push('El mantenimiento no puede ser anterior a la compra.');
+  },
+  nuaps(m, errors) { dane(m, errors); }
 };
+// Códigos DANE del SUI: departamento 2 dígitos, municipio 3 (sin el del departamento).
+function dane(m, errors) {
+  if (m.cod_departamento_dane && !/^\d{2}$/.test(String(m.cod_departamento_dane))) errors.push('El código DANE del departamento son 2 dígitos (p. ej. 11 = Bogotá).');
+  if (m.cod_municipio_dane && !/^\d{3}$/.test(String(m.cod_municipio_dane))) errors.push('El código DANE del municipio son 3 dígitos (p. ej. 001 = Bogotá).');
+}
 
 // Unicidad por centro (sin distinguir mayusculas). El campo id_centro siempre va primero.
 const UNIQUE_RULES = {

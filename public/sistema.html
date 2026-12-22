@@ -54,6 +54,7 @@
   table.t{ border-collapse:collapse;width:100%;font-size:12px; }
   table.t th{ position:sticky;top:0;background:#EEF2F8;color:var(--blue-deep);text-align:left;font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1; }
   table.t td{ padding:5px 8px;border-bottom:1px solid #F0F2F6;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis; }
+  table.t tr.sel td{ background:#E8F0FC; }
   table.t tr:hover td{ background:#FAFBFD; }
   table.t td.num, table.t th.num{ text-align:right; }
   table.t td.acc{ width:1%; }
@@ -246,7 +247,9 @@
     bodegas: 'Las ECAs (bodegas) de cada asociación. Puede tener varias; en "Trabajadores" eliges a cuáles tiene acceso cada persona.',
     trabajadores: 'Crea aquí a las personas que trabajan en la asociación. Después, con "Permisos", decide qué opciones ven y si pueden crear, modificar o borrar.',
     actividad: 'Quién entró al sistema, a qué hora y qué hizo. Elige las fechas y, si quieres, una persona.',
-    calendario: 'Días del año con su semana del mes y del año, como se usan en los reportes.'
+    calendario: 'Días del año con su semana del mes y del año, como se usan en los reportes.',
+    basculas: 'Las básculas de cada ECA, con los datos que pide el SUI cada año (20 de febrero). Sube el certificado de calibración en PDF con "Certificado".',
+    reportes_sui: 'Cada cargue del SUI de aprovechamiento con sus columnas y códigos. Elige el reporte: si a alguna fila le falta un dato obligatorio, se muestra qué falta y dónde completarlo; el CSV solo se descarga cuando está completo.'
   };
   function ayuda(clave, txt){ var t = txt || AYUDAS[clave]; return t ? '<div class="ayuda">' + ic('info') + '<span>' + esc(t) + '</span></div>' : ''; }
 
@@ -497,11 +500,12 @@
       var nAct = ENT.filas.filter(function(r){ return estadoDe(r) === 'activo'; }).length, o = $('entEstado').options;
       o[0].text = 'Todos (' + ENT.filas.length + ')'; o[1].text = 'Activos (' + nAct + ')'; o[2].text = 'Inactivos (' + (ENT.filas.length - nAct) + ')';
     }
-    var acciones = !e.soloLectura || (ENT.extra && ENT.extra.accion);
+    var acciones = !e.soloLectura || (ENT.extra && ENT.extra.accion) || ENT.clave === 'basculas';
     var html = '<table class="t"><thead><tr>' + (acciones ? '<th></th>' : '') + e.fields.map(function(f){ return '<th' + (f.type === 'decimal' || f.type === 'number' ? ' class="num"' : '') + '>' + esc(f.label) + '</th>'; }).join('') + '</tr></thead><tbody>';
     html += filas.slice(0, 2000).map(function(r){
       return '<tr>' + (acciones ? '<td class="acc">' + (e.soloLectura ? '' : (e.acciones && !e.acciones.editar ? '' : '<button class="b sm" data-ed="' + r.id + '" title="Editar">' + ic('editar') + ' Editar</button> ') + (ENT.clave === 'centros' || (e.acciones && !e.acciones.borrar) ? '' : '<button class="b sm rojo" data-del="' + r.id + '" title="Borrar">' + ic('borrar') + '</button>')) +
         (ENT.extra && ENT.extra.accion ? ' <button class="b sm nar" data-acc="' + r.id + '">' + esc(ENT.extra.accion.label) + '</button>' : '') +
+        (ENT.clave === 'basculas' ? ' <button class="b sm' + (r.tiene_certificado ? '' : ' nar') + '" data-cert="' + r.id + '" title="Certificado de calibración (PDF)">📄 ' + (r.tiene_certificado ? 'Certificado' : 'Sin certificado') + '</button>' : '') +
         (ENT.clave === 'recicladores' && !e.soloLectura && !(e.acciones && !e.acciones.editar) ? ' <button class="b sm" data-foto="' + r.id + '" title="Foto de la cara (opcional): se ve en Mis Rutas">' + (r.foto_url ? avatar(r.foto_url, r.nombre_completo, 'sm') : '📷') + ' Foto</button>' : '') + '</td>' : '') +
         e.fields.map(function(f){ var v = celda(f, r); return '<td' + (f.type === 'decimal' || f.type === 'number' ? ' class="num"' : '') + ' title="' + esc(v) + '">' + esc(v) + '</td>'; }).join('') + '</tr>';
     }).join('');
@@ -511,6 +515,7 @@
     $('entTabla').querySelectorAll('[data-ed]').forEach(function(b){ b.onclick = function(){ formEntidad(ENT.filas.find(function(x){ return String(x.id) === b.getAttribute('data-ed'); })); }; });
     $('entTabla').querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){ borrarEntidad(b.getAttribute('data-del')); }; });
     $('entTabla').querySelectorAll('[data-foto]').forEach(function(b){ b.onclick = function(){ var x = ENT.filas.find(function(y){ return String(y.id) === b.getAttribute('data-foto'); }); ventanaFoto(x.id, x.nombre_completo, x.foto_url, function(u){ x.foto_url = u; pintarEntidad(); }, '/recicladores/'); }; });
+    $('entTabla').querySelectorAll('[data-cert]').forEach(function(b){ b.onclick = function(){ ventanaCertificado(ENT.filas.find(function(y){ return String(y.id) === b.getAttribute('data-cert'); }), !e.soloLectura && !(e.acciones && !e.acciones.editar)); }; });
     $('entTabla').querySelectorAll('[data-acc]').forEach(function(b){ b.onclick = function(){ ENT.extra.accion.fn(ENT.filas.find(function(x){ return String(x.id) === b.getAttribute('data-acc'); })); }; });
   }
   function formEntidad(row){
@@ -1181,6 +1186,73 @@
       .then(function(r){ if(!r.ok) return setMsg(msgId, r.data.error || 'No se pudo subir.', 'err'); cerrarModal(); alTerminar(); })
       .catch(function(){ setMsg(msgId, 'No se pudo conectar.', 'err'); });
   }
+  // Certificado de calibración de una báscula (PDF): descargar el actual o subir uno nuevo.
+  function ventanaCertificado(x, puedeSubir){
+    abrirModal('<h3>Certificado de calibración</h3><p class="muted">Báscula ' + esc(x.marca || '') + ' · serie ' + esc(x.numero_serie || '') + '</p>' +
+      (x.tiene_certificado ? '<p><button class="b" id="ceBajar">' + ic('excel') + ' Descargar certificado</button></p>' : '<p class="msg err">Esta báscula todavía no tiene certificado. El SUI lo pide adjunto en el reporte anual.</p>') +
+      (puedeSubir ? '<p><input type="file" id="ceArchivo" accept="application/pdf,.pdf"></p><p><button class="b pri" id="ceSubir">' + (x.tiene_certificado ? 'Reemplazar' : 'Subir') + ' certificado</button></p>' : '') +
+      '<p id="ceMsg" class="msg"></p>');
+    if($('ceBajar')) $('ceBajar').onclick = function(){ bajarArchivo('/basculas/' + x.id + '/certificado', 'certificado_bascula_' + (x.numero_serie || x.id) + '.pdf'); };
+    if($('ceSubir')) $('ceSubir').onclick = function(){
+      var f = $('ceArchivo').files[0]; if(!f) return setMsg('ceMsg', 'Elige el PDF del certificado.', 'err');
+      var fd = new FormData(); fd.append('file', f);
+      subirDoc('/basculas/' + x.id + '/certificado', fd, 'ceMsg', function(){ x.tiene_certificado = true; pintarEntidad(); });
+    };
+  }
+
+  // ---------- Reportes SUI (Anexo A de la Superservicios) ----------
+  // Un reporte por cargue de aprovechamiento. Muestra lo que falta (nunca se inventa un dato) y solo
+  // deja bajar el CSV completo; el Excel siempre, para revisar o llenar el formulario del SUI a mano.
+  PANTALLAS.reportes_sui = function(main){
+    var hoy = SIS.me.hoy || gtTodayCO(), mesAnt = (function(){ var y = +hoy.slice(0, 4), m = +hoy.slice(5, 7) - 1; if(m === 0){ m = 12; y--; } return y + '-' + (m < 10 ? '0' : '') + m; })();
+    main.innerHTML = '<div class="sis-panel"><div class="sis-bar"><h2>' + ic('tablas') + ' Reportes SUI</h2>' +
+      (SIS.me.centros.length > 1 ? '<select id="suCentro">' + SIS.me.centros.map(function(c){ return '<option value="' + c.id + '">' + esc(c.nombre) + '</option>'; }).join('') + '</select>' : '') +
+      '<span class="muted">Mes (reportes mensuales)</span><input type="month" id="suMes" value="' + mesAnt + '"><span class="spacer"></span></div>' + ayuda('reportes_sui') +
+      '<div class="tw" id="suLista"><p class="muted" style="padding:10px;">Cargando…</p></div><p id="suMsg" class="msg"></p><div id="suDetalle"></div></div>';
+    var centro = function(){ return $('suCentro') ? $('suCentro').value : SIS.me.centros[0].id; };
+    var actual = null, datos = null;
+    var nombreArchivo = function(ext){
+      var c = SIS.me.centros.find(function(x){ return String(x.id) === String(centro()); });
+      return 'SUI_' + actual.clave + '_' + String(c ? c.cod || c.nombre : '').replace(/[^A-Za-z0-9-]+/g, '_') + (actual.porMes ? '_' + $('suMes').value : '_' + gtTodayCO()) + '.' + ext;
+    };
+    var ver = function(rep){
+      actual = rep; datos = null; setMsg('suMsg', '');
+      document.querySelectorAll('#suLista tr').forEach(function(tr){ tr.classList.toggle('sel', tr.getAttribute('data-rep') === rep.clave); });
+      $('suDetalle').innerHTML = '<p class="muted" style="padding:10px;">Cargando…</p>';
+      api('/sui/reporte/' + rep.clave + '?id_centro=' + centro() + (rep.porMes ? '&periodo=' + $('suMes').value : '')).then(function(r){
+        if(!r.ok){ $('suDetalle').innerHTML = ''; return setMsg('suMsg', r.data.error || 'No se pudo generar.', 'err'); }
+        datos = r.data;
+        var falt = datos.faltantes, ok = !falt.length && datos.filas.length;
+        $('suDetalle').innerHTML = '<div class="sis-bar"><h2 style="font-size:15px;">' + esc(datos.titulo) + '</h2><span class="muted">' + esc(datos.periodicidad) + '</span><span class="spacer"></span>' +
+          '<span class="tag ' + (ok ? 'vig' : 'ven') + '">' + datos.filas.length + ' fila(s)' + (falt.length ? ' · ' + falt.length + ' con datos faltantes' : '') + '</span>' +
+          '<button class="b pri" id="suCsv"' + (ok ? '' : ' disabled title="Completa los datos faltantes para descargar el CSV"') + '>' + ic('excel') + ' Descargar CSV</button>' +
+          '<button class="b" id="suXls"' + (datos.filas.length ? '' : ' disabled') + '>' + ic('excel') + ' Descargar Excel</button></div>' +
+          (falt.length ? '<div class="msg err" style="display:block;"><b>Faltan datos (complétalos en ' + esc(datos.pantalla) + '):</b><ul style="margin:4px 0 0 18px;">' +
+            falt.slice(0, 30).map(function(f){ return '<li>Fila ' + f.fila + (f.ref ? ' (' + esc(f.ref) + ')' : '') + ': ' + esc(f.falta.join(', ')) + '</li>'; }).join('') + (falt.length > 30 ? '<li>… y ' + (falt.length - 30) + ' más</li>' : '') + '</ul></div>' : '') +
+          (datos.filas.length ? '' : '<p class="muted" style="padding:10px;">No hay datos para este reporte' + (rep.porMes ? ' en ese mes' : '') + '.</p>') +
+          '<div class="tw"><table class="t"><thead><tr><th>#</th>' + datos.columnas.map(function(c){ return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          datos.filas.slice(0, 500).map(function(f, i){ return '<tr><td class="muted">' + (i + 1) + '</td>' + f.map(function(v){ return '<td' + (v === '' ? ' style="background:#fdecea;"' : '') + '>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') +
+          '</tbody></table>' + (datos.filas.length > 500 ? '<p class="muted" style="padding:6px;">Se muestran 500 de ' + datos.filas.length + '; las descargas llevan todas.</p>' : '') + '</div>';
+        // CSV igual al del validador del balance de masas (; entre columnas, coma decimal), con los títulos del Anexo A.
+        $('suCsv').onclick = function(){
+          var celda = function(v){ v = /^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v; return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+          descargar('\ufeff' + [datos.columnas.map(celda).join(';')].concat(datos.filas.map(function(f){ return f.map(celda).join(';'); })).join('\n'), nombreArchivo('csv'));
+        };
+        $('suXls').onclick = function(){
+          exportarCsv(datos.columnas.map(function(c, i){ return { label: c, get: function(f){ var v = f[i]; return /^-?\d+\.\d+$/.test(v) ? v.replace('.', ',') : v; } }; }), datos.filas, nombreArchivo('csv'));
+        };
+      });
+    };
+    api('/sui/reportes').then(function(r){
+      if(!r.ok) return $('suLista').innerHTML = '<p class="msg err">' + esc(r.data.error || 'No se pudo cargar.') + '</p>';
+      $('suLista').innerHTML = '<table class="t"><thead><tr><th>Reporte</th><th>Cada cuánto / fecha máxima</th><th>Se llena en</th><th></th></tr></thead><tbody>' +
+        r.data.map(function(x){ return '<tr data-rep="' + x.clave + '"><td><b>' + esc(x.titulo) + '</b></td><td>' + esc(x.periodicidad) + (x.porMes ? ' <span class="tag">usa el mes</span>' : '') + '</td><td class="muted">' + esc(x.pantalla) + '</td><td><button class="b sm pri" data-ver="' + x.clave + '">Ver</button></td></tr>'; }).join('') + '</tbody></table>';
+      $('suLista').querySelectorAll('[data-ver]').forEach(function(b){ b.onclick = function(){ ver(r.data.find(function(x){ return x.clave === b.getAttribute('data-ver'); })); }; });
+      var recargar = function(){ if(actual) ver(actual); };
+      $('suMes').onchange = recargar; if($('suCentro')) $('suCentro').onchange = recargar;
+    });
+  };
+
   PANTALLAS.documentos_asociaciones = function(main){
     main.innerHTML = '<div class="sis-panel"><div class="sis-bar"><h2>' + ic('documentos') + ' Documentos asociaciones</h2><input id="daBuscar" placeholder="Buscar…"><span class="spacer"></span><span class="muted" id="daResumen"></span></div>' + ayuda('documentos_asociaciones') + '<p id="daMsg" class="msg"></p><div class="tw" id="daTabla"></div></div>';
     var filas = [];
@@ -1242,10 +1314,11 @@
   // decimal, igual al export del sistema original.
   var VAL_COLS = [
     { k: 'nueca', t: 'NUECA', ed: 'eca' }, { k: 'numacro', t: 'NUMACRO', ed: 'numacro' }, { k: 'semana', t: 'Número de semana', n: true },
-    { k: 'tipo_ident', t: 'Tipo ident.', fijo: 1 }, { k: 'nro_documento', t: 'Nro ident.', ed: 'reciclador' }, { k: 'placa', t: 'placa', fijo: '999' },
+    { k: 'tipo_ident', t: 'Tipo ident.' }, { k: 'nro_documento', t: 'Nro ident.', ed: 'reciclador' }, { k: 'placa_vehiculo', t: 'placa', def: '999' },
     { k: 'toneladas', t: 'toneladas', dec: 4, ed: 'ton', campo: 'cantidad' }, { k: 'tipo_material', t: 'Tipo Material', ed: 'material' },
     { k: 'toneladas_rechazo', t: 'Toneladas_rechazo', dec: 4, ed: 'ton', campo: 'cantidad_rechazo' },
-    { k: 'tipo_destino', t: 'Tipo de destino ', fijo: 1 }, { k: 'sitio', t: 'Número único del sitio de destino', fijo: '655611001' },
+    // Tipo de documento: el del reciclador. Destino del rechazo: el fijo de la asociacion (lo pone el administrador).
+    { k: 'tipo_destino', t: 'Tipo de destino ' }, { k: 'sitio', t: 'Número único del sitio de destino' },
     // Control de la asociacion (no van al CSV)
     { k: 'asociacion', t: 'Asociación', ctl: true }, { k: 'fecha', t: 'fecha', ctl: true, ed: 'fecha' }, { k: 'nombre_completo', t: 'nombre_completo', ctl: true },
     { k: 'material', t: 'desc_tipo_material_padre', ctl: true }, { k: 'valor_kilogramo', t: 'valor_kilogramo', dec: 2, ctl: true, ed: 'num', campo: 'valor' },
@@ -1255,7 +1328,7 @@
   var VAL_CAMPOS = ['id_bodega', 'id_numacro', 'id_reciclador', 'id_tipo_material', 'fecha', 'cantidad', 'valor', 'cantidad_rechazo', 'cantidad_nosui'];
   var VAL_ED_CAMPO = { eca: 'id_bodega', numacro: 'id_numacro', reciclador: 'id_reciclador', material: 'id_tipo_material', fecha: 'fecha' };
   function valCampo(c){ return c.ed ? (c.campo || VAL_ED_CAMPO[c.ed]) : null; }
-  function valorVal(c, x){ var v = c.fijo !== undefined ? c.fijo : x[c.k]; return v === null || v === undefined ? '' : v; }
+  function valorVal(c, x){ var v = c.fijo !== undefined ? c.fijo : x[c.k]; if((v === null || v === undefined || v === '') && c.def !== undefined) v = c.def; return v === null || v === undefined ? '' : v; }
   function valDisp(c, x){ var v = valorVal(c, x); return c.dec ? (v === '' ? '' : num(Number(v), c.dec)) : String(v); }
   function valNorm(s){ return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(); }
   // Numero escrito a la colombiana o a la inglesa: "1.234,5" / "1234,5" / "1234.5"
@@ -1800,7 +1873,17 @@
       var txt = [sui.map(function(c){ return c.t; }).join(';')].concat(lista.map(function(x){ return sui.map(function(c){ return cel(c, x); }).join(';'); })).join('\n');
       descargar('﻿' + txt, nombre);
     };
-    $('vlCsv').onclick = function(){ csvValidador(filas.map(function(f){ return f.orig; }), 'formulario_de_masas_' + $('vlDesde').value + '_a_' + $('vlHasta').value + '.csv'); };
+    $('vlCsv').onclick = function(){
+      // Nunca se inventa un código: si falta el tipo de documento de un reciclador o el destino del
+      // rechazo de la asociación, se avisa qué falta y no se descarga.
+      var lista = filas.map(function(f){ return f.orig; }), sinDoc = {}, sinDest = {};
+      lista.forEach(function(x){ if(!x.tipo_ident) sinDoc[x.nombre_completo || x.nro_documento] = 1; if(!x.tipo_destino || !x.sitio) sinDest[x.asociacion] = 1; });
+      var faltan = [];
+      if(Object.keys(sinDest).length) faltan.push('Falta el destino del rechazo (tipo de sitio y número único) de: ' + Object.keys(sinDest).join(', ') + '. Lo pone el administrador en Tablas de referencia > Asociaciones.');
+      if(Object.keys(sinDoc).length) faltan.push('Falta el tipo de documento de ' + Object.keys(sinDoc).length + ' reciclador(es): ' + Object.keys(sinDoc).slice(0, 8).join(', ') + (Object.keys(sinDoc).length > 8 ? '…' : '') + '. Complétalo en Recicladores.');
+      if(faltan.length) return setMsg('vlMsg', 'No se descargó el CSV. ' + faltan.join(' '), 'err');
+      csvValidador(lista, 'formulario_de_masas_' + $('vlDesde').value + '_a_' + $('vlHasta').value + '.csv');
+    };
     $('vlNoSui').onclick = function(){
       var d = $('vlDesde').value, h = $('vlHasta').value; if(!d || !h || d > h) return setMsg('vlMsg', 'Revisa las fechas inicial y final.', 'err');
       api('/validador/balance?nosui=1&desde=' + d + '&hasta=' + h + ($('vlCentro') ? '&id_centro=' + $('vlCentro').value : '')).then(function(r){

@@ -1518,3 +1518,43 @@ ALTER TABLE tz_recicladores ADD COLUMN IF NOT EXISTS es_indeterminado BOOLEAN NO
 
 -- Foto de la cara del reciclador (opcional): se ve en Mis Rutas, en la ficha de cada ruta.
 ALTER TABLE tz_recicladores ADD COLUMN IF NOT EXISTS foto_url TEXT;
+-- Vehiculo de la asociacion (camion sin reciclador fijo): al SUI va la cedula de este operario y la placa.
+ALTER TABLE tz_recicladores ADD COLUMN IF NOT EXISTS doc_operario VARCHAR(11);
+
+-- ===== SUI (Anexo A, Res. SSPD 20211000650805): datos que faltaban para los cargues del prestador =====
+-- 15. Basculas de la actividad de aprovechamiento (anual, 20 de febrero): una por ECA, con su certificado.
+CREATE TABLE IF NOT EXISTS tz_basculas (
+  id SERIAL PRIMARY KEY,
+  id_centro INT NOT NULL REFERENCES tz_centros(id) ON DELETE CASCADE,
+  id_bodega INT REFERENCES tz_bodegas(id) ON DELETE SET NULL,
+  numero_serie VARCHAR(80),
+  marca VARCHAR(80),
+  fecha_compra DATE,
+  capacidad_kg NUMERIC(12,2),
+  id_calibrada INT REFERENCES tz_catalogos(id),
+  fecha_ultimo_mantenimiento DATE,
+  fecha_ultima_calibracion DATE,
+  entidad_calibracion VARCHAR(200),
+  nit_entidad_calibracion VARCHAR(30),
+  certificado_url TEXT,
+  certificado_nombre VARCHAR(255),
+  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS tz_basculas_centro_idx ON tz_basculas (id_centro);
+-- 2. Registro de areas de prestacion (NUAP): departamento, municipio, nombre, fecha y estado.
+ALTER TABLE tz_nuaps ADD COLUMN IF NOT EXISTS cod_departamento_dane VARCHAR(2);
+ALTER TABLE tz_nuaps ADD COLUMN IF NOT EXISTS cod_municipio_dane VARCHAR(3);
+ALTER TABLE tz_nuaps ADD COLUMN IF NOT EXISTS nombre_area VARCHAR(150);
+ALTER TABLE tz_nuaps ADD COLUMN IF NOT EXISTS fecha_entrada_operacion DATE;
+ALTER TABLE tz_nuaps ADD COLUMN IF NOT EXISTS id_estado INT REFERENCES tz_catalogos(id);
+ALTER TABLE tz_nuaps ADD COLUMN IF NOT EXISTS fecha_estado DATE;
+-- 6. Registro de macrorrutas: en Registro la macrorruta es el Numacro (NUMACRO = cod_numacro).
+ALTER TABLE tz_numacros ADD COLUMN IF NOT EXISTS id_nuap INT REFERENCES tz_nuaps(id) ON DELETE SET NULL;
+ALTER TABLE tz_numacros ADD COLUMN IF NOT EXISTS nombre_macrorruta VARCHAR(150);
+ALTER TABLE tz_numacros ADD COLUMN IF NOT EXISTS fecha_inicio_operacion DATE;
+ALTER TABLE tz_numacros ADD COLUMN IF NOT EXISTS id_estado INT REFERENCES tz_catalogos(id);
+ALTER TABLE tz_numacros ADD COLUMN IF NOT EXISTS fecha_estado DATE;
+-- 11. Suscriptores aforados: NUAP del prestador de recoleccion de no aprovechables que factura al suscriptor.
+ALTER TABLE tz_usuarios ADD COLUMN IF NOT EXISTS nuap_rna VARCHAR(30);
+-- 4. Registro de ECA: NUAP del area de prestacion (en Registro los NUAP viven en tz_nuaps).
+ALTER TABLE tz_bodegas ADD COLUMN IF NOT EXISTS id_nuap INT REFERENCES tz_nuaps(id) ON DELETE SET NULL;

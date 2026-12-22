@@ -81,6 +81,7 @@ const ENTITIES = {
     fields: [
       { name: 'id_centro', label: 'Centro', type: 'select-entity', entity: 'centros', labelField: 'desc_centro', required: true },
       { name: 'id_area_prestacion', label: 'Área de prestación (NUAP)', type: 'select-entity', entity: 'areas_prestacion', labelField: 'nombre_area' },
+      { name: 'id_nuap', label: 'NUAP (área de prestación)', type: 'select-entity', entity: 'nuaps', labelField: 'cod_nuap' },
       { name: 'cod_bodega', label: 'Código', type: 'text' },
       { name: 'desc_bodega', label: 'Descripción', type: 'text' },
       { name: 'desc_ubicacion', label: 'Ubicación', type: 'text' },
@@ -113,7 +114,13 @@ const ENTITIES = {
     fields: [
       { name: 'id_centro', label: 'Centro', type: 'select-entity', entity: 'centros', labelField: 'desc_centro', required: true },
       { name: 'id_localidad', label: 'Localidad', type: 'select-entity', entity: 'localidades', labelField: 'desc_localidad' },
-      { name: 'cod_numacro', label: 'Código', type: 'text' }
+      { name: 'cod_numacro', label: 'Código', type: 'text' },
+      // SUI 6. Registro de macrorrutas (en Registro la macrorruta es el Numacro)
+      { name: 'id_nuap', label: 'NUAP (área de prestación)', type: 'select-entity', entity: 'nuaps', labelField: 'cod_nuap' },
+      { name: 'nombre_macrorruta', label: 'Nombre de la macrorruta', type: 'text' },
+      { name: 'fecha_inicio_operacion', label: 'Fecha inicio de operación', type: 'date' },
+      { name: 'id_estado', label: 'Estado', type: 'select-catalogo', categoria: 'estado_operacion' },
+      { name: 'fecha_estado', label: 'Fecha del estado', type: 'date' }
     ]
   },
   tipos_material: {
@@ -140,7 +147,9 @@ const ENTITIES = {
       { name: 'direccion', label: 'Dirección', type: 'text' },
       { name: 'telefono', label: 'Teléfono', type: 'text' },
       { name: 'tipo_de_vehiculo', label: 'Tipo vehículo', type: 'select-fixed', options: OPCIONES.vehiculo },
-      { name: 'placa', label: 'Placa', type: 'text' }
+      { name: 'placa', label: 'Placa', type: 'text' },
+      // Vehiculo de la asociacion (camion): al SUI va la cedula del operario que lo maneja y su placa.
+      { name: 'doc_operario', label: 'Cédula del operario (solo vehículos de la asociación)', type: 'text' }
     ]
   },
   balance_masas: {
@@ -244,6 +253,7 @@ const ENTITIES = {
       { name: 'id_macrorruta', label: 'Macrorruta (NUMACRO)', type: 'select-entity', entity: 'macrorrutas', labelField: 'desc_macrorruta' },
       { name: 'id_numacro', label: 'Zona interna', type: 'select-entity', entity: 'numacros', labelField: 'cod_numacro' },
       { name: 'nuis_nuid', label: 'NUIS/NUID', type: 'text' },
+      { name: 'nuap_rna', label: 'NUAP del prestador de no aprovechables', type: 'text' },
       { name: 'direccion_usuario', label: 'Dirección', type: 'text' },
       { name: 'id_usuario_uso', label: 'Uso', type: 'select-catalogo', categoria: 'usuario_uso' },
       { name: 'id_usuario_tipo', label: 'Tipo', type: 'select-catalogo', categoria: 'usuario_tipo' },
@@ -335,7 +345,32 @@ const ENTITIES = {
     fields: [
       { name: 'id_centro', label: 'Centro', type: 'select-entity', entity: 'centros', labelField: 'desc_centro', required: true },
       { name: 'id_ciudad', label: 'Ciudad', type: 'select-catalogo', categoria: 'ciudades', required: true },
-      { name: 'cod_nuap', label: 'NUAP', type: 'text', required: true }
+      { name: 'cod_nuap', label: 'NUAP', type: 'text', required: true },
+      // SUI 2. Registro de áreas de prestación
+      { name: 'cod_departamento_dane', label: 'Departamento (código DANE, 2 dígitos)', type: 'text' },
+      { name: 'cod_municipio_dane', label: 'Municipio (código DANE, 3 dígitos)', type: 'text' },
+      { name: 'nombre_area', label: 'Nombre del área de prestación', type: 'text' },
+      { name: 'fecha_entrada_operacion', label: 'Fecha entrada en operación', type: 'date' },
+      { name: 'id_estado', label: 'Estado', type: 'select-catalogo', categoria: 'estado_operacion' },
+      { name: 'fecha_estado', label: 'Fecha del estado', type: 'date' }
+    ]
+  },
+  // SUI 15. Básculas de la actividad de aprovechamiento (reporte anual). El certificado de calibración
+  // (PDF) se sube aparte desde la pantalla.
+  basculas: {
+    table: 'tz_basculas', label: 'Básculas',
+    fields: [
+      { name: 'id_centro', label: 'Centro', type: 'select-entity', entity: 'centros', labelField: 'desc_centro', required: true },
+      { name: 'id_bodega', label: 'ECA (NUECA)', type: 'select-entity', entity: 'bodegas', labelField: 'desc_bodega', required: true },
+      { name: 'numero_serie', label: 'Número de serie', type: 'text', required: true },
+      { name: 'marca', label: 'Marca', type: 'text', required: true },
+      { name: 'fecha_compra', label: 'Fecha de compra', type: 'date', required: true },
+      { name: 'capacidad_kg', label: 'Capacidad (kg)', type: 'decimal', required: true },
+      { name: 'id_calibrada', label: '¿Se le ha hecho calibración?', type: 'select-catalogo', categoria: 'si_no', required: true },
+      { name: 'fecha_ultimo_mantenimiento', label: 'Fecha último mantenimiento', type: 'date', required: true },
+      { name: 'fecha_ultima_calibracion', label: 'Fecha última calibración', type: 'date' },
+      { name: 'entidad_calibracion', label: 'Entidad que calibró', type: 'text' },
+      { name: 'nit_entidad_calibracion', label: 'NIT entidad que calibró', type: 'text' }
     ]
   }
 };
